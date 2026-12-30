@@ -1,15 +1,20 @@
-export interface EnterOrbitResponse {
-	id: string;
-	is_orbiting: boolean;
+export type OrbitStatus = 'none' | 'pending' | 'accepted';
+
+export interface OrbitStatusResponse {
+	orbit_status: OrbitStatus;
 }
 
-export interface LeaveOrbitResponse {
-	id: string;
-	is_orbiting: boolean;
+export interface Orbiter {
+	user_id: string;
+	username: string;
+	nickname: string;
+	profile_image: string;
+	created_at: string;
 }
 
 export interface UpdateProfileRequest {
 	nickname: string;
+	orbit_approval?: boolean;
 }
 
 export interface UpdateProfileResponse {
@@ -22,4 +27,5 @@ export interface UserProfile {
 	username: string;
 	nickname: string;
 	profile_image: string | null;
+	orbit_approval: boolean;
 }

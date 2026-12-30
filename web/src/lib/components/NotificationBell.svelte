@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/stores';
+	import { resolve } from '$app/paths';
 	import { getUnreadCount, getNotifications, markAllRead } from '$lib/api/notification';
 	import type { Notification } from '$lib/types/notification';
 	let unreadCount = $state(0);
@@ -14,8 +15,8 @@
 		filter === 'all'
 			? notifications
 			: filter === 'orbit'
-				? notifications.filter((n) => n.type === 'orbit_entered')
-				: notifications.filter((n) => n.type !== 'orbit_entered')
+				? notifications.filter((n) => n.type.startsWith('orbit_'))
+				: notifications.filter((n) => !n.type.startsWith('orbit_'))
 	);
 	$effect(() => {
 		if ($page.data.user) {
@@ -77,8 +78,17 @@
 	}
 	const TYPE_ICON: Record<string, string> = {
 		orbit_entered: '👤',
+		orbit_requested: '👤',
+		orbit_accepted: '👤',
 		comment: '💬',
 		reaction: '❤️'
+	};
+	const MESSAGE: Record<Notification['type'], string> = {
+		orbit_entered: '님이 나를 Orbit했습니다',
+		orbit_requested: '님이 Orbit을 요청했습니다',
+		orbit_accepted: '님이 Orbit 요청을 수락했습니다',
+		reaction: '님이 내 일정에 반응했습니다',
+		comment: '님이 내 일정에 댓글을 남겼습니다'
 	};
 	const TAB_LABEL: Record<string, string> = {
 		all: '전체',
@@ -133,15 +143,23 @@
 				{:else}
 					{#each filtered as notif (notif.id)}
 						<li class="notif-item" class:unread={!notif.is_read}>
-							<div class="notif-avatar">
-								{notif.actor_nickname.charAt(0)}
-								<span class="type-badge">{TYPE_ICON[notif.type]}</span>
-							</div>
-							<div class="notif-body">
-								<p class="notif-msg">{notif.message}</p>
-								<span class="notif-time">{timeAgo(notif.created_at)}</span>
-							</div>
-							{#if !notif.is_read}<span class="unread-dot"></span>{/if}
+							<a
+								class="notif-link"
+								href={notif.type === 'orbit_requested'
+									? resolve('/orbiters')
+									: resolve(`/profile/${notif.actor_id}`)}
+								onclick={() => (open = false)}
+							>
+								<div class="notif-avatar">
+									{notif.actor_nickname.charAt(0)}
+									<span class="type-badge">{TYPE_ICON[notif.type]}</span>
+								</div>
+								<div class="notif-body">
+									<p class="notif-msg">{notif.actor_nickname}{MESSAGE[notif.type]}</p>
+									<span class="notif-time">{timeAgo(notif.created_at)}</span>
+								</div>
+								{#if !notif.is_read}<span class="unread-dot"></span>{/if}
+							</a>
 						</li>
 					{/each}
 				{/if}
@@ -314,6 +332,15 @@
 		cursor: pointer;
 		transition: background var(--transition-fast);
 	}
+	.notif-link {
+		display: flex;
+		flex: 1;
+		align-items: inherit;
+		gap: inherit;
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
 	.notif-item:last-child {
 		border-bottom: none;
 	}
@@ -400,6 +427,16 @@
 		}
 		.notif-item {
 			padding: 0.85rem 1rem;
+		}
+	}
+	/* 휴대폰에서는 벨 기준으로 띄우면 왼쪽이 잘리므로 화면 너비에 맞춘다. */
+	@media (max-width: 640px) {
+		.dropdown {
+			position: fixed;
+			top: 72px;
+			right: var(--space-sm);
+			left: var(--space-sm);
+			width: auto;
 		}
 	}
 </style>

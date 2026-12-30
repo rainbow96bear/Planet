@@ -13,8 +13,6 @@ import (
 
 type UserService interface {
 	GetProfile(*dto.GetProfileRequest) (*dto.GetProfileResponse, error)
-	EnterOrbit(*dto.EnterOrbitRequest) (*dto.EnterOrbitResponse, error)
-	LeaveOrbit(*dto.LeaveOrbitRequest) (*dto.LeaveOrbitResponse, error)
 	UpdateProfile(*dto.UpdateProfileRequest) (*dto.UpdateProfileResponse, error)
 	UploadProfileImage(*dto.UploadProfileImageRequest) (*dto.UploadProfileImageResponse, error)
 	DeleteProfileImage(userID string) error
@@ -72,9 +70,9 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 
 	isOwner := req.UserId == req.RequesterUserId
 
-	var isOrbiting bool
+	orbitStatus := model.OrbitStatusNone
 	if req.RequesterUserId != "" && !isOwner {
-		isOrbiting, err = s.orbitRepo.IsOrbiting(req.RequesterUserId, req.UserId)
+		orbitStatus, err = s.orbitRepo.GetStatus(nil, req.RequesterUserId, req.UserId)
 		if err != nil {
 			slog.Error("failed to check orbit status",
 				"requester_id", req.RequesterUserId,
@@ -86,88 +84,15 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 	}
 
 	return &dto.GetProfileResponse{
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		ProfileImage: user.ProfileImage,
-		IsOwner:      isOwner,
-		IsOrbiting:   isOrbiting,
-		Gravity:      gravity,
-		Orbit:        orbit,
+		Username:      user.Username,
+		Nickname:      user.Nickname,
+		ProfileImage:  user.ProfileImage,
+		IsOwner:       isOwner,
+		OrbitStatus:   orbitStatus,
+		OrbitApproval: user.OrbitApproval,
+		Gravity:       gravity,
+		Orbit:         orbit,
 	}, nil
-}
-
-func (s *userService) EnterOrbit(req *dto.EnterOrbitRequest) (*dto.EnterOrbitResponse, error) {
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.orbitRepo.EnterOrbit(tx, &model.Orbit{
-			OrbiterID: req.OrbiterID,
-			OrbitedID: req.OrbitedID,
-		}); err != nil {
-			// unique constraint 위반(정상적인 중복 진입)일 수도, 다른 DB 오류일 수도 있어
-			// 사용자에게는 동일한 메시지를 주되 실제 원인은 남겨둔다.
-			slog.Warn("enter orbit failed",
-				"orbiter_id", req.OrbiterID,
-				"orbited_id", req.OrbitedID,
-				"error", err,
-			)
-			return errors.New("이미 궤도에 진입했습니다")
-		}
-
-		if err := s.notificationRepo.Upsert(tx, &model.Notification{
-			ReceiverID: req.OrbitedID,
-			ActorID:    req.OrbiterID,
-			TargetID:   req.OrbiterID,
-			TargetType: model.NotificationTargetTypeUser,
-			Type:       model.NotificationTypeOrbitEntered,
-		}); err != nil {
-			slog.Error("failed to create orbit notification",
-				"orbiter_id", req.OrbiterID,
-				"orbited_id", req.OrbitedID,
-				"error", err,
-			)
-			return err
-		}
-
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return &dto.EnterOrbitResponse{IsOrbiting: true}, nil
-}
-
-func (s *userService) LeaveOrbit(req *dto.LeaveOrbitRequest) (*dto.LeaveOrbitResponse, error) {
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.orbitRepo.LeaveOrbit(tx, req.OrbiterID, req.OrbitedID); err != nil {
-			slog.Error("failed to leave orbit",
-				"orbiter_id", req.OrbiterID,
-				"orbited_id", req.OrbitedID,
-				"error", err,
-			)
-			return err
-		}
-
-		if err := s.notificationRepo.DeleteByActorAndTask(
-			tx,
-			req.OrbiterID,
-			req.OrbiterID,
-			model.NotificationTypeOrbitEntered,
-		); err != nil {
-			slog.Error("failed to delete orbit notification",
-				"orbiter_id", req.OrbiterID,
-				"orbited_id", req.OrbitedID,
-				"error", err,
-			)
-			return err
-		}
-
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return &dto.LeaveOrbitResponse{IsOrbiting: false}, nil
 }
 
 func (s *userService) UpdateProfile(req *dto.UpdateProfileRequest) (*dto.UpdateProfileResponse, error) {
@@ -177,7 +102,20 @@ func (s *userService) UpdateProfile(req *dto.UpdateProfileRequest) (*dto.UpdateP
 	}
 
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
-		return s.userRepo.UpdateProfile(tx, user)
+		if err := s.userRepo.UpdateProfile(tx, user); err != nil {
+			return err
+		}
+		if req.OrbitApproval == nil {
+			return nil
+		}
+		if err := s.userRepo.UpdateOrbitApproval(tx, req.UserID, *req.OrbitApproval); err != nil {
+			return err
+		}
+		if *req.OrbitApproval {
+			return nil
+		}
+		// 승인을 끄면 누구나 바로 Orbit할 수 있으므로 기다리던 요청도 함께 수락한다.
+		return s.orbitRepo.AcceptAll(tx, req.UserID)
 	}); err != nil {
 		slog.Error("failed to update profile", "user_id", req.UserID, "error", err)
 		return nil, err

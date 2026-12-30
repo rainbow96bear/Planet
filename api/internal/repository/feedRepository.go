@@ -49,6 +49,7 @@ func (r *feedRepository) DeleteByTaskID(tx *gorm.DB, taskID string) error {
 func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedResponse, error) {
 	var result []*dto.GetFeedResponse
 
+	visible, viewer := visibleTo("t", userID)
 	err := r.db.
 		Table("feeds f").
 		Select(`
@@ -70,9 +71,9 @@ func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedRespo
 		Where("f.actor_id IN (?)",
 			r.db.Table("orbits").
 				Select("orbited_id").
-				Where("orbiter_id = ?", userID),
+				Where("orbiter_id = ? AND status = ?", userID, model.OrbitStatusAccepted),
 		).
-		Where("(t.is_public = true OR f.actor_id = ?)", userID).
+		Where(visible, viewer).
 		Group("f.id, f.actor_id, u.nickname, f.type, f.task_id, t.title, f.created_at").
 		Order("f.created_at DESC").
 		Limit(limit).
@@ -84,11 +85,7 @@ func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedRespo
 func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFeedResponse, error) {
 	var result []*dto.GetFeedResponse
 
-	// 비로그인이면 빈 문자열 대신 NULL을 넘긴다 (빈 문자열은 uuid로 변환할 수 없다).
-	var viewerID any
-	if userID != "" {
-		viewerID = userID
-	}
+	viewerID := nullableID(userID) // 비로그인이면 NULL
 
 	err := r.db.
 		Table("feeds f").
@@ -108,7 +105,7 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 		Joins("JOIN users u ON u.id = f.actor_id AND u.deleted_at IS NULL").
 		Joins("JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN reactions r ON r.task_id = f.task_id").
-		Where("t.is_public = ?", true).
+		Where("t.visibility = ?", model.VisibilityPublic).
 		Group("f.id, f.actor_id, u.nickname, f.type, f.task_id, t.title, f.created_at").
 		Order("f.created_at DESC").
 		Limit(limit).

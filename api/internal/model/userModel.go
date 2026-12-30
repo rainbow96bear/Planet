@@ -28,6 +28,9 @@ type User struct {
 
 	ProfileImage string
 
+	// OrbitApproval이 켜져 있으면 Orbit 요청을 직접 수락해야 한다.
+	OrbitApproval bool `gorm:"not null;default:true"`
+
 	TermsVersion   string
 	PrivacyVersion string
 

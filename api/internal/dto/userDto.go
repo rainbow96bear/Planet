@@ -1,6 +1,9 @@
 package dto
 
-import "planet/internal/storage"
+import (
+	"planet/internal/model"
+	"planet/internal/storage"
+)
 
 type GetProfileRequest struct {
 	UserId          string
@@ -8,14 +11,14 @@ type GetProfileRequest struct {
 }
 
 type GetProfileResponse struct {
-	Username     string `json:"username"`
-	Nickname     string `json:"nickname"`
-	Bio          string `json:"bio"`
-	ProfileImage string `json:"profile_image"`
-	IsOwner      bool   `json:"is_owner"`
-	IsOrbiting   bool   `json:"is_orbiting"`
-	Gravity      int64  `json:"gravity"`
-	Orbit        int64  `json:"orbit"`
+	Username      string            `json:"username"`
+	Nickname      string            `json:"nickname"`
+	ProfileImage  string            `json:"profile_image"`
+	IsOwner       bool              `json:"is_owner"`
+	OrbitStatus   model.OrbitStatus `json:"orbit_status"`
+	OrbitApproval bool              `json:"orbit_approval"`
+	Gravity       int64             `json:"gravity"`
+	Orbit         int64             `json:"orbit"`
 }
 
 type GetMeRequest struct {
@@ -31,6 +34,8 @@ type GetMeResponse struct {
 type UpdateProfileRequest struct {
 	UserID   string `json:"-"`
 	Nickname string `json:"nickname" binding:"required"`
+	// 보내지 않으면 기존 설정을 유지한다.
+	OrbitApproval *bool `json:"orbit_approval"`
 }
 
 type UpdateProfileResponse struct {

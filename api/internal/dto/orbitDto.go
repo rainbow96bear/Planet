@@ -1,28 +1,28 @@
 package dto
 
-type EnterOrbitRequest struct {
+import (
+	"planet/internal/model"
+	"time"
+)
+
+type OrbitRequest struct {
 	OrbiterID string
 	OrbitedID string
 }
 
-type EnterOrbitResponse struct {
-	IsOrbiting bool `json:"is_orbiting"`
+type OrbitStatusResponse struct {
+	OrbitStatus model.OrbitStatus `json:"orbit_status"`
 }
 
-type LeaveOrbitRequest struct {
-	OrbiterID string
-	OrbitedID string
+type GetOrbitersRequest struct {
+	UserID string            `form:"-"`
+	Status model.OrbitStatus `form:"status" binding:"required,oneof=pending accepted"`
 }
 
-type LeaveOrbitResponse struct {
-	IsOrbiting bool `json:"is_orbiting"`
-}
-
-type IsOrbitingRequest struct {
-	OrbiterID string
-	OrbitedID string
-}
-
-type IsOrbitingResponse struct {
-	IsOrbiting bool `json:"is_orbiting"`
+type OrbiterResponse struct {
+	UserID       string    `json:"user_id"`
+	Username     string    `json:"username"`
+	Nickname     string    `json:"nickname"`
+	ProfileImage string    `json:"profile_image"`
+	CreatedAt    time.Time `json:"created_at"`
 }

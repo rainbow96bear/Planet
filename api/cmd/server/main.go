@@ -86,6 +86,7 @@ func main() {
 	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier)
 	taskSvc := service.NewTaskService(db, taskRepo, feedRepo, reactionRepo)
 	userSvc := service.NewUserService(db, userRepo, orbitRepo, taskRepo, feedRepo, notificationRepo, fileStorage)
+	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
 	feedSvc := service.NewFeedService(db, feedRepo)
 	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo)
@@ -94,6 +95,7 @@ func main() {
 	authHandler := handler.NewAuthHandler(authSvc)
 	taskHandler := handler.NewTaskHandler(taskSvc)
 	userHandler := handler.NewUserHandler(userSvc)
+	orbitHandler := handler.NewOrbitHandler(orbitSvc)
 	searchHandler := handler.NewSearchHandler(searchSvc)
 	feedHandler := handler.NewFeedHandler(feedSvc)
 	notificationHandler := handler.NewNotificationHandler(notificationSvc)
@@ -123,6 +125,7 @@ func main() {
 		authHandler,
 		taskHandler,
 		userHandler,
+		orbitHandler,
 		searchHandler,
 		feedHandler,
 		notificationHandler,

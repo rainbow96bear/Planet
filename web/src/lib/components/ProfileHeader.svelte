@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import type { OrbitStatus } from '$lib/types/user';
 
 	let {
 		profileUser,
 		orbitCount,
 		gravityCount,
 		isOwner,
-		isOrbiting,
+		orbitStatus,
 		orbitLoading,
 		onEnterOrbit,
 		onLeaveOrbit
@@ -15,11 +16,12 @@
 			nickname: string;
 			username: string;
 			profile_image?: string;
+			orbit_approval?: boolean;
 		};
 		orbitCount: number;
 		gravityCount: number;
 		isOwner: boolean;
-		isOrbiting: boolean;
+		orbitStatus: OrbitStatus;
 		orbitLoading: boolean;
 		onEnterOrbit: () => void;
 		onLeaveOrbit: () => void;
@@ -47,10 +49,17 @@
 				<strong>{orbitCount}</strong>
 				<span class="orbit-stat-label">Orbit</span>
 			</span>
-			<span class="orbit-stat">
-				<strong>{gravityCount}</strong>
-				<span class="orbit-stat-label">Gravity</span>
-			</span>
+			{#if isOwner}
+				<a href={resolve('/orbiters')} class="orbit-stat orbit-stat-link">
+					<strong>{gravityCount}</strong>
+					<span class="orbit-stat-label">Gravity</span>
+				</a>
+			{:else}
+				<span class="orbit-stat">
+					<strong>{gravityCount}</strong>
+					<span class="orbit-stat-label">Gravity</span>
+				</span>
+			{/if}
 		</div>
 	</div>
 
@@ -76,18 +85,29 @@
 			<button class="action-btn primary" disabled aria-label="처리 중">
 				<span class="spinner"></span>
 			</button>
-		{:else if isOrbiting}
+		{:else if orbitStatus === 'pending'}
+			<button class="action-btn secondary" onclick={onLeaveOrbit}>요청 취소</button>
+		{:else if orbitStatus === 'accepted'}
 			<button class="action-btn orbiting" onclick={onLeaveOrbit}>
 				<span class="btn-text-default">In Orbit</span>
 				<span class="btn-text-hover">Leave Orbit</span>
 			</button>
 		{:else}
-			<button class="action-btn primary" onclick={onEnterOrbit}> Enter Orbit </button>
+			<button class="action-btn primary" onclick={onEnterOrbit}>
+				{profileUser.orbit_approval ? 'Orbit 요청' : 'Enter Orbit'}
+			</button>
 		{/if}
 	</div>
 </div>
 
 <style>
+	.orbit-stat-link {
+		color: inherit;
+		text-decoration: none;
+	}
+	.orbit-stat-link:hover .orbit-stat-label {
+		text-decoration: underline;
+	}
 	.profile-header {
 		display: flex;
 		align-items: center;

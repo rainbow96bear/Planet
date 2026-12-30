@@ -10,6 +10,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// ErrTaskNotFound는 일정이 없거나 요청자가 볼 수 없을 때 반환한다.
+var ErrTaskNotFound = errors.New("존재하지 않는 일정입니다")
+
 type ReactionService interface {
 	AddReaction(req *dto.AddReactionRequest) (*dto.AddReactionResponse, error)
 	RemoveReaction(req *dto.RemoveReactionRequest) error
@@ -42,10 +45,13 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 		return nil, errors.New("invalid reaction type")
 	}
 
-	// task 조회해서 owner 찾기
-	task, err := s.taskRepo.GetTaskByID(req.TaskID)
+	// 볼 수 없는 일정에는 반응할 수 없다.
+	task, err := s.taskRepo.GetVisibleTask(req.TaskID, req.UserID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrTaskNotFound
+	}
 	if err != nil {
-		return nil, errors.New("존재하지 않는 할 일입니다")
+		return nil, err
 	}
 
 	var response *dto.AddReactionResponse

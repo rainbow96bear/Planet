@@ -33,7 +33,8 @@ export const load: LayoutServerLoad = async ({ cookies, fetch, depends }) => {
 						userid: payload.userid,
 						username: payload.username,
 						nickname: profile?.nickname ?? null,
-						profileImage: profile?.profile_image ?? null
+						profile_image: profile?.profile_image ?? null,
+						orbit_approval: profile?.orbit_approval ?? true
 					}
 				};
 			} catch {
@@ -73,7 +74,8 @@ export const load: LayoutServerLoad = async ({ cookies, fetch, depends }) => {
 				userid: newPayload.userid,
 				username: newPayload.username,
 				nickname: profile?.nickname ?? null,
-				profile_image: profile?.profile_image ?? null
+				profile_image: profile?.profile_image ?? null,
+				orbit_approval: profile?.orbit_approval ?? true
 			}
 		};
 	} catch {

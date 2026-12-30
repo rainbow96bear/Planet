@@ -1,7 +1,9 @@
 <script lang="ts">
-	import type { Task } from '$lib/types/task';
+	import type { Task, Visibility } from '$lib/types/task';
+	import { page } from '$app/state';
 	import { createTask, updateTask } from '$lib/api/task';
 	import { toScheduleRange } from '$lib/utils/schedule';
+	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
 	let {
 		day,
 		year,
@@ -27,7 +29,12 @@
 	}
 
 	let title = $state(task?.title ?? '');
-	let isPublic = $state(task?.is_public ?? true);
+	let visibility = $state<Visibility>(task?.visibility ?? 'private');
+	const visibilityHelp = $derived(
+		visibility === 'orbiters' && page.data.user?.orbit_approval === false
+			? 'Orbit 승인을 꺼 두어, 누구나 나를 Orbit하면 볼 수 있습니다.'
+			: VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
+	);
 	let allDay = $state(
 		task ? timeOf(task.start_at) === '00:00' && timeOf(task.end_at) === '23:59' : true
 	);
@@ -54,7 +61,7 @@
 			const body = {
 				title: title.trim(),
 				...toScheduleRange(year, month, day, allDay ? null : { start: startTime, end: endTime }),
-				is_public: isPublic
+				visibility
 			};
 			const saved = isEditMode ? await updateTask(task!.id, body) : await createTask(body);
 			onSaved(saved);
@@ -132,18 +139,24 @@
 				</div>
 			{/if}
 
-			<label class="toggle-row">
-				<span class="toggle-label">공개</span>
-				<button
-					class="toggle {isPublic ? 'on' : 'off'}"
-					type="button"
-					onclick={() => (isPublic = !isPublic)}
-					aria-pressed={isPublic}
-					aria-label="공개 여부 전환"
-				>
-					<span class="toggle-thumb"></span>
-				</button>
-			</label>
+			<fieldset class="visibility" disabled={loading}>
+				<legend class="toggle-label">공개 범위</legend>
+				<div class="visibility-options">
+					{#each VISIBILITY_OPTIONS as option (option.value)}
+						<label class="visibility-option">
+							<input
+								type="radio"
+								name="visibility"
+								value={option.value}
+								bind:group={visibility}
+								aria-describedby="visibility-help"
+							/>
+							<span>{option.label}</span>
+						</label>
+					{/each}
+				</div>
+				<p id="visibility-help" class="visibility-help">{visibilityHelp}</p>
+			</fieldset>
 			<div class="modal-actions">
 				<button class="btn-cancel" onclick={onClose} disabled={loading}>취소</button>
 				<button class="btn-submit" onclick={handleSubmit} disabled={loading || !title.trim()}>
@@ -342,6 +355,56 @@
 		border-radius: var(--radius-md);
 		color: var(--danger);
 		font-size: 0.875rem;
+	}
+	.visibility {
+		min-width: 0;
+		margin: 0 0 var(--space-lg);
+		padding: 0;
+		border: none;
+	}
+	.visibility legend {
+		margin-bottom: var(--space-sm);
+		padding: 0;
+	}
+	.visibility-options {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: var(--space-xs);
+	}
+	.visibility-option {
+		position: relative;
+	}
+	.visibility-option input {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.visibility-option span {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		color: var(--text-secondary);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+	.visibility-option input:checked + span {
+		background: rgba(var(--planet-primary-rgb), 0.12);
+		border-color: var(--planet-primary);
+		color: var(--text-primary);
+	}
+	.visibility-option input:focus-visible + span {
+		outline: 2px solid var(--planet-primary);
+		outline-offset: 2px;
+	}
+	.visibility-help {
+		margin: var(--space-sm) 0 0;
+		color: var(--text-secondary);
+		font-size: 0.75rem;
 	}
 	.modal-actions {
 		display: flex;

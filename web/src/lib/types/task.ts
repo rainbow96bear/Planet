@@ -1,3 +1,6 @@
+// 일정을 볼 수 있는 범위. 작성자 본인은 항상 볼 수 있다.
+export type Visibility = 'private' | 'orbiters' | 'public';
+
 export interface Task {
 	id: string;
 	title: string;
@@ -5,7 +8,7 @@ export interface Task {
 	start_at: string;
 	end_at: string;
 	is_completed: boolean;
-	is_public: boolean;
+	visibility: Visibility;
 }
 
 export type GetTasksByMonthResponse = Task[];
@@ -15,7 +18,7 @@ export interface CreateTaskBody {
 	description?: string;
 	start_at: string;
 	end_at: string;
-	is_public: boolean;
+	visibility: Visibility;
 }
 
 export interface CreateTaskResponse extends Task {
@@ -29,7 +32,7 @@ export interface ToggleTaskResponse {
 
 // ── Orbit Schedule ──
 // My Schedule(Task)과 구분되는 타입: 작성자 정보가 붙고, is_completed가 없다
-// (Orbit Schedule은 "할 일"이 아니라 "남의 공개 일정을 보는 뷰"라 완료 개념이 없음).
+// (Orbit Schedule은 "할 일"이 아니라 "남이 나에게 공개한 일정을 보는 뷰"라 완료 개념이 없음).
 export interface OrbitSchedule {
 	id: string;
 	user_id: string;
@@ -63,7 +66,7 @@ export interface UpdateTaskBody {
 	description?: string;
 	start_at: string;
 	end_at: string;
-	is_public: boolean;
+	visibility: Visibility;
 }
 
 export type UpdateTaskResponse = Task;

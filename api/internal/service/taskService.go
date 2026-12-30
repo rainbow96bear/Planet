@@ -41,13 +41,18 @@ func NewTaskService(
 }
 
 func (s *taskService) CreateTask(req *dto.CreateTaskRequest) (*dto.CreateTaskResponse, error) {
+	// 공개 범위를 지정하지 않은 요청은 가장 좁은 범위로 저장한다.
+	if req.Visibility == "" {
+		req.Visibility = model.VisibilityPrivate
+	}
+
 	task := &model.Task{
 		UserID:      req.UserID,
 		Title:       req.Title,
 		Description: req.Description,
 		StartAt:     req.StartAt,
 		EndAt:       req.EndAt,
-		IsPublic:    req.IsPublic,
+		Visibility:  req.Visibility,
 	}
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
@@ -72,7 +77,7 @@ func (s *taskService) CreateTask(req *dto.CreateTaskRequest) (*dto.CreateTaskRes
 		return nil, err
 	}
 
-	slog.Info("task created", "task_id", task.ID, "user_id", req.UserID, "is_public", task.IsPublic)
+	slog.Info("task created", "task_id", task.ID, "user_id", req.UserID, "visibility", task.Visibility)
 
 	return &dto.CreateTaskResponse{
 		ID:          task.ID,
@@ -81,7 +86,7 @@ func (s *taskService) CreateTask(req *dto.CreateTaskRequest) (*dto.CreateTaskRes
 		StartAt:     task.StartAt,
 		EndAt:       task.EndAt,
 		IsCompleted: task.IsCompleted,
-		IsPublic:    task.IsPublic,
+		Visibility:  task.Visibility,
 	}, nil
 }
 
@@ -126,9 +131,7 @@ func (s *taskService) DeleteTask(req *dto.DeleteTaskRequest) error {
 }
 
 func (s *taskService) GetTasksByMonth(req *dto.GetTasksByMonthRequest) ([]*dto.GetTasksByMonthResponse, error) {
-	isOwner := req.UserID == req.RequesterUserId
-
-	tasks, err := s.taskRepo.GetTasksByMonth(req.UserID, req.Year, req.Month, isOwner)
+	tasks, err := s.taskRepo.GetTasksByMonth(req.UserID, req.Year, req.Month, req.RequesterUserId)
 	if err != nil {
 		slog.Error("failed to fetch tasks by month",
 			"user_id", req.UserID,
@@ -148,7 +151,7 @@ func (s *taskService) GetTasksByMonth(req *dto.GetTasksByMonthRequest) ([]*dto.G
 			StartAt:     task.StartAt,
 			EndAt:       task.EndAt,
 			IsCompleted: task.IsCompleted,
-			IsPublic:    task.IsPublic,
+			Visibility:  task.Visibility,
 		}
 	}
 	return result, nil
@@ -188,7 +191,7 @@ func (s *taskService) UpdateTask(req *dto.UpdateTaskRequest) (*dto.UpdateTaskRes
 		Description: req.Description,
 		StartAt:     req.StartAt,
 		EndAt:       req.EndAt,
-		IsPublic:    req.IsPublic,
+		Visibility:  req.Visibility,
 	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -211,7 +214,7 @@ func (s *taskService) UpdateTask(req *dto.UpdateTaskRequest) (*dto.UpdateTaskRes
 		StartAt:     updated.StartAt,
 		EndAt:       updated.EndAt,
 		IsCompleted: existing.IsCompleted,
-		IsPublic:    updated.IsPublic,
+		Visibility:  updated.Visibility,
 	}, nil
 }
 
