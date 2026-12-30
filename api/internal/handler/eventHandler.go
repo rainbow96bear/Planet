@@ -1,0 +1,144 @@
+package handler
+
+import (
+	"planet/internal/dto"
+	"planet/internal/pkg"
+	"planet/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+type EventHandler interface {
+	CreateEvent(c *gin.Context)
+	DeleteEvent(c *gin.Context)
+	UpdateEvent(c *gin.Context)
+	GetEventsByMonth(c *gin.Context)
+	GetOrbitEventsByMonth(c *gin.Context)
+	SetCompletion(c *gin.Context)
+}
+
+type eventHandler struct {
+	eventSvc service.EventService
+}
+
+func NewEventHandler(eventSvc service.EventService) EventHandler {
+	return &eventHandler{
+		eventSvc: eventSvc,
+	}
+}
+
+func (h *eventHandler) CreateEvent(c *gin.Context) {
+	var req dto.CreateEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+
+	req.UserID = c.GetString("userID")
+
+	event, err := h.eventSvc.CreateEvent(&req)
+	if err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+	pkg.Success(c, 201, event)
+}
+
+func (h *eventHandler) DeleteEvent(c *gin.Context) {
+	eventID := c.Param("event_id")
+
+	req := dto.DeleteEventRequest{
+		ID:     eventID,
+		UserID: c.GetString("userID"),
+	}
+
+	if err := h.eventSvc.DeleteEvent(&req); err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+	pkg.Success(c, 204, nil)
+}
+
+func (h *eventHandler) GetEventsByMonth(c *gin.Context) {
+	userID := c.Param("userid")
+
+	var req dto.GetEventsByMonthRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+
+	req.UserID = userID
+	req.RequesterUserId = c.GetString("userID")
+
+	events, err := h.eventSvc.GetEventsByMonth(&req)
+	if err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+
+	if events == nil {
+		events = []*dto.GetEventsByMonthResponse{} // null 대신 빈 배열
+	}
+
+	pkg.Success(c, 200, events)
+}
+
+// GetOrbitEventsByMonth는 내가 Orbit한 사람들의 일정을 조회한다.
+// 대상은 항상 토큰의 사용자이므로 다른 사람의 Orbit 관계는 볼 수 없다.
+func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
+	var req dto.GetOrbitEventsByMonthRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+	req.OrbiterID = c.GetString("userID")
+
+	events, err := h.eventSvc.GetOrbitEventsByMonth(&req)
+	if err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+
+	if events == nil {
+		events = []*dto.OrbitEventResponse{}
+	}
+
+	pkg.Success(c, 200, events)
+}
+
+func (h *eventHandler) UpdateEvent(c *gin.Context) {
+	eventID := c.Param("event_id")
+
+	var req dto.UpdateEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+	req.ID = eventID
+	req.UserID = c.GetString("userID")
+
+	event, err := h.eventSvc.UpdateEvent(&req)
+	if err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+
+	pkg.Success(c, 200, event)
+}
+
+func (h *eventHandler) SetCompletion(c *gin.Context) {
+	var req dto.SetCompletionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+	req.ID = c.Param("event_id")
+	req.UserID = c.GetString("userID")
+
+	if err := h.eventSvc.SetCompletion(&req); err != nil {
+		pkg.Fail(c, 500, err.Error())
+		return
+	}
+	c.Status(204)
+}

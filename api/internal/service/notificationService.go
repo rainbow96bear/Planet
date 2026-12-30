@@ -53,12 +53,14 @@ func (s *notificationService) GetNotifications(receiverID string) ([]*dto.GetNot
 			continue
 		}
 		result = append(result, &dto.GetNotificationsResponse{
-			ID:            n.ID,
-			ActorID:       n.ActorID,
-			ActorNickname: actor.Nickname,
-			Type:          string(n.Type),
-			IsRead:        n.IsRead,
-			CreatedAt:     n.CreatedAt,
+			ID:                n.ID,
+			ActorID:           n.ActorID,
+			ActorUsername:     actor.Username,
+			ActorNickname:     actor.Nickname,
+			ActorProfileImage: actor.ProfileImage,
+			Type:              string(n.Type),
+			IsRead:            n.IsRead,
+			CreatedAt:         n.CreatedAt,
 		})
 	}
 	return result, nil

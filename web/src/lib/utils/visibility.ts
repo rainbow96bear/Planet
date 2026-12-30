@@ -1,4 +1,4 @@
-import type { Visibility } from '$lib/types/task';
+import type { Visibility } from '$lib/types/event';
 
 export const VISIBILITY_OPTIONS: { value: Visibility; label: string; help: string }[] = [
 	{ value: 'private', label: '나만 보기', help: '나만 볼 수 있습니다.' },

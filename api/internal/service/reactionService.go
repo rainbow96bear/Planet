@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrTaskNotFound는 일정이 없거나 요청자가 볼 수 없을 때 반환한다.
-var ErrTaskNotFound = errors.New("존재하지 않는 일정입니다")
+// ErrEventNotFound는 일정이 없거나 요청자가 볼 수 없을 때 반환한다.
+var ErrEventNotFound = errors.New("존재하지 않는 일정입니다")
 
 type ReactionService interface {
 	AddReaction(req *dto.AddReactionRequest) (*dto.AddReactionResponse, error)
@@ -21,20 +21,20 @@ type ReactionService interface {
 type reactionService struct {
 	db               *gorm.DB
 	reactionRepo     repository.ReactionRepository
-	taskRepo         repository.TaskRepository
+	eventRepo        repository.EventRepository
 	notificationRepo repository.NotificationRepository
 }
 
 func NewReactionService(
 	db *gorm.DB,
 	reactionRepo repository.ReactionRepository,
-	taskRepo repository.TaskRepository,
+	eventRepo repository.EventRepository,
 	notificationRepo repository.NotificationRepository,
 ) ReactionService {
 	return &reactionService{
 		db:               db,
 		reactionRepo:     reactionRepo,
-		taskRepo:         taskRepo,
+		eventRepo:        eventRepo,
 		notificationRepo: notificationRepo,
 	}
 }
@@ -46,9 +46,9 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 	}
 
 	// 볼 수 없는 일정에는 반응할 수 없다.
-	task, err := s.taskRepo.GetVisibleTask(req.TaskID, req.UserID)
+	event, err := s.eventRepo.GetVisibleEvent(req.EventID, req.UserID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrTaskNotFound
+		return nil, ErrEventNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -57,13 +57,13 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 	var response *dto.AddReactionResponse
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		reaction := &model.Reaction{
-			TaskID: req.TaskID,
-			UserID: req.UserID,
-			Type:   reactionType,
+			EventID: req.EventID,
+			UserID:  req.UserID,
+			Type:    reactionType,
 		}
 		if err := s.reactionRepo.Upsert(tx, reaction); err != nil {
 			slog.Error("failed to upsert reaction",
-				"task_id", req.TaskID,
+				"event_id", req.EventID,
 				"user_id", req.UserID,
 				"type", req.Type,
 				"error", err,
@@ -71,20 +71,20 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 			return err
 		}
 
-		// TaskOwnerID 대신 task.UserID 직접 사용
-		if task.UserID != req.UserID {
+		// EventOwnerID 대신 event.UserID 직접 사용
+		if event.UserID != req.UserID {
 			n := &model.Notification{
-				ReceiverID: task.UserID,
+				ReceiverID: event.UserID,
 				ActorID:    req.UserID,
-				TargetID:   req.TaskID,
-				TargetType: model.NotificationTargetTypeTask,
+				TargetID:   req.EventID,
+				TargetType: model.NotificationTargetTypeEvent,
 				Type:       model.NotificationTypeReaction,
 				IsRead:     false,
 			}
 			if err := s.notificationRepo.Upsert(tx, n); err != nil {
 				slog.Error("failed to create reaction notification",
-					"task_id", req.TaskID,
-					"receiver_id", task.UserID,
+					"event_id", req.EventID,
+					"receiver_id", event.UserID,
 					"actor_id", req.UserID,
 					"error", err,
 				)
@@ -93,8 +93,8 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 		}
 
 		response = &dto.AddReactionResponse{
-			TaskID: req.TaskID,
-			Type:   req.Type,
+			EventID: req.EventID,
+			Type:    req.Type,
 		}
 		return nil
 	})
@@ -109,18 +109,18 @@ func (s *reactionService) RemoveReaction(req *dto.RemoveReactionRequest) error {
 	}
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.reactionRepo.Delete(tx, req.TaskID, req.UserID, reactionType); err != nil {
+		if err := s.reactionRepo.Delete(tx, req.EventID, req.UserID, reactionType); err != nil {
 			slog.Error("failed to delete reaction",
-				"task_id", req.TaskID,
+				"event_id", req.EventID,
 				"user_id", req.UserID,
 				"type", req.Type,
 				"error", err,
 			)
 			return err
 		}
-		if err := s.notificationRepo.DeleteByActorAndTask(tx, req.UserID, req.TaskID, model.NotificationTypeReaction); err != nil {
+		if err := s.notificationRepo.DeleteByActorAndEvent(tx, req.UserID, req.EventID, model.NotificationTypeReaction); err != nil {
 			slog.Error("failed to delete reaction notification",
-				"task_id", req.TaskID,
+				"event_id", req.EventID,
 				"actor_id", req.UserID,
 				"error", err,
 			)

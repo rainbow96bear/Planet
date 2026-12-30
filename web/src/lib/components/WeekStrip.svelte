@@ -1,114 +1,51 @@
 <script lang="ts">
-	import { getWeekDates } from '$lib/utils/date';
-
-	const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+	import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
+	import { formatDay, getWeekDates, isSameDay } from '$lib/utils/date';
 
 	let {
-		weekAnchorDate,
-		year,
-		month,
-		selectedDay,
-		onSelectDate,
-		onPrevWeek,
-		onNextWeek
+		selected,
+		eventsOn,
+		orbitEventsOn,
+		onSelect
 	}: {
-		weekAnchorDate: Date;
-		year: number;
-		month: number;
-		selectedDay: number;
-		onSelectDate: (d: Date) => void;
-		onPrevWeek: () => void;
-		onNextWeek: () => void;
+		selected: Date;
+		eventsOn: (d: Date) => CalendarEvent[];
+		orbitEventsOn: (d: Date) => OrbitEvent[];
+		onSelect: (d: Date) => void;
 	} = $props();
 
-	function isSelected(d: Date) {
-		return d.getFullYear() === year && d.getMonth() + 1 === month && d.getDate() === selectedDay;
-	}
-
-	const weekDates = $derived(getWeekDates(weekAnchorDate));
+	const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+	const today = new Date();
+	const dates = $derived(getWeekDates(selected));
 </script>
 
-<div class="week-strip-nav">
-	<button class="week-nav-btn" onclick={onPrevWeek} aria-label="이전 주">
-		<svg
-			width="16"
-			height="16"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
+<div class="week">
+	{#each dates as d (d.getTime())}
+		<button
+			class:selected={isSameDay(d, selected)}
+			class:today={isSameDay(d, today)}
+			aria-pressed={isSameDay(d, selected)}
+			aria-label={formatDay(d)}
+			onclick={() => onSelect(d)}
 		>
-			<polyline points="15 18 9 12 15 6" />
-		</svg>
-	</button>
-	<div class="week-strip">
-		{#each weekDates as d (d.toISOString())}
-			<button
-				class="week-strip-day {isSelected(d) ? 'selected' : ''}"
-				onclick={() => onSelectDate(d)}
+			<span class="dow" class:sun={d.getDay() === 0} class:sat={d.getDay() === 6}
+				>{WEEKDAYS[d.getDay()]}</span
 			>
-				<span
-					class="week-strip-dow {d.getDay() === 0 ? 'sunday' : d.getDay() === 6 ? 'saturday' : ''}"
-				>
-					{DAYS[d.getDay()]}
-				</span>
-				<span class="week-strip-date">{d.getDate()}</span>
-			</button>
-		{/each}
-	</div>
-	<button class="week-nav-btn" onclick={onNextWeek} aria-label="다음 주">
-		<svg
-			width="16"
-			height="16"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-		>
-			<polyline points="9 18 15 12 9 6" />
-		</svg>
-	</button>
+			<span class="num">{d.getDate()}</span>
+			<span class="dots">
+				{#if eventsOn(d).length > 0}<i class="mine"></i>{/if}
+				{#if orbitEventsOn(d).length > 0}<i class="orbit"></i>{/if}
+			</span>
+		</button>
+	{/each}
 </div>
 
 <style>
-	.week-strip-nav {
-		display: flex;
-		align-items: center;
-		gap: var(--space-xs);
-		padding: var(--space-sm) 0 var(--space-lg);
-		border-bottom: 1px solid var(--border);
-	}
-	.week-nav-btn {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		width: 28px;
-		height: 28px;
-		background: transparent;
-		border: none;
-		border-radius: var(--radius-md);
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition:
-			background var(--transition-fast),
-			color var(--transition-fast);
-	}
-	.week-nav-btn:hover {
-		background: var(--surface-alt);
-		color: var(--planet-primary);
-	}
-	.week-strip {
-		flex: 1;
+	.week {
 		display: grid;
-		grid-template-columns: repeat(7, 1fr);
-		gap: var(--space-xs);
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 	}
-	.week-strip-day {
+	button {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -117,36 +54,47 @@
 		background: transparent;
 		border: none;
 		border-radius: var(--radius-md);
-		cursor: pointer;
-		transition: background var(--transition-fast);
 	}
-	.week-strip-day:hover {
-		background: var(--surface-alt);
+	button.selected {
+		background: rgba(var(--planet-primary-rgb), 0.14);
 	}
-	.week-strip-dow {
-		color: var(--text-muted);
-		font-size: 0.68rem;
-		font-weight: 600;
+	.dow {
+		color: var(--text-secondary);
+		font-size: 0.75rem;
 	}
-	.week-strip-dow.sunday {
-		color: var(--danger);
+	.sun {
+		color: var(--danger-text);
 	}
-	.week-strip-dow.saturday {
-		color: var(--planet-primary);
+	.sat {
+		color: var(--planet-primary-text);
 	}
-	.week-strip-date {
+	.num {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
-		color: var(--text-primary);
-		font-size: 0.85rem;
+		width: 32px;
+		height: 32px;
 		font-weight: 600;
 	}
-	.week-strip-day.selected .week-strip-date {
+	.today .num {
 		background: var(--planet-primary);
-		color: var(--text-on-dark);
+		border-radius: 50%;
+		color: var(--text-on-primary);
+	}
+	.dots {
+		display: flex;
+		gap: 3px;
+		height: 6px;
+	}
+	.dots i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+	}
+	.mine {
+		background: var(--planet-primary);
+	}
+	.orbit {
+		background: var(--text-secondary);
 	}
 </style>

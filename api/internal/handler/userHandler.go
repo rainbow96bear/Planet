@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"planet/internal/dto"
 	"planet/internal/pkg"
 	"planet/internal/service"
@@ -27,15 +28,17 @@ func NewUserHandler(userSvc service.UserService) UserHandler {
 }
 
 func (h *userHandler) GetProfile(c *gin.Context) {
-	userID := c.Param("userid")
-
 	req := dto.GetProfileRequest{
-		UserId:          userID,
+		Username:        c.Param("username"),
 		RequesterUserId: c.GetString("userID"),
 	}
 	profile, err := h.userSvc.GetProfile(&req)
+	if errors.Is(err, service.ErrUserNotFound) {
+		pkg.Fail(c, 404, err.Error())
+		return
+	}
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.Fail(c, 500, "프로필을 불러오지 못했습니다")
 		return
 	}
 
@@ -43,22 +46,11 @@ func (h *userHandler) GetProfile(c *gin.Context) {
 }
 
 func (h *userHandler) GetMe(c *gin.Context) {
-	requesterID := c.GetString("userID")
-	if requesterID == "" {
-		pkg.Fail(c, 401, "인증이 필요합니다")
-		return
-	}
-
-	req := dto.GetProfileRequest{
-		UserId:          requesterID,
-		RequesterUserId: requesterID,
-	}
-	profile, err := h.userSvc.GetProfile(&req)
+	profile, err := h.userSvc.GetMe(c.GetString("userID"))
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.Fail(c, 500, "프로필을 불러오지 못했습니다")
 		return
 	}
-
 	pkg.Success(c, 200, profile)
 }
 
@@ -79,8 +71,12 @@ func (h *userHandler) UpdateProfile(c *gin.Context) {
 	req.UserID = userid
 
 	result, err := h.userSvc.UpdateProfile(&req)
+	if errors.Is(err, service.ErrNameTaken) {
+		pkg.Fail(c, 409, err.Error())
+		return
+	}
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.Fail(c, 500, "프로필을 저장하지 못했습니다")
 		return
 	}
 	pkg.Success(c, 200, result)

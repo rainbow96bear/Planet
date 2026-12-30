@@ -1,75 +1,35 @@
-import type {
-	OrbitStatus,
-	OrbitStatusResponse,
-	UpdateProfileRequest,
-	UpdateProfileResponse
-} from '$lib/types/user';
-
-async function send(url: string, method: string): Promise<Response> {
-	const res = await fetch(url, { method });
-	if (!res.ok) {
-		const body = await res.json().catch(() => null);
-		throw new Error(body?.error?.message ?? '서버 오류');
-	}
-	return res;
-}
+import type { OrbitStatus, UpdateProfileRequest } from '$lib/types/user';
+import { request } from './client';
 
 // 상대가 승인을 켜 두었으면 'pending', 아니면 바로 'accepted'가 돌아온다.
-export const enterOrbit = async (userid: string): Promise<OrbitStatus> => {
-	const res = await send(`/api/v1/users/${userid}/orbit`, 'POST');
-	return ((await res.json()) as OrbitStatusResponse).orbit_status;
-};
+export const enterOrbit = async (userid: string): Promise<OrbitStatus> =>
+	(await request<{ orbit_status: OrbitStatus }>(`/users/${userid}/orbit`, { method: 'POST' }))
+		.orbit_status;
 
 // Orbit 해제와 요청 취소에 함께 쓴다.
 export const leaveOrbit = async (userid: string): Promise<void> => {
-	await send(`/api/v1/users/${userid}/orbit`, 'DELETE');
+	await request(`/users/${userid}/orbit`, { method: 'DELETE' });
 };
 
-export const acceptOrbiter = async (userid: string): Promise<void> => {
-	await send(`/api/v1/orbiters/${userid}/accept`, 'POST');
-};
+export const acceptOrbiter = (userid: string) =>
+	request(`/orbiters/${userid}/accept`, { method: 'POST' });
 
 // 요청 거절과 내보내기에 함께 쓴다.
-export const removeOrbiter = async (userid: string): Promise<void> => {
-	await send(`/api/v1/orbiters/${userid}`, 'DELETE');
+export const removeOrbiter = (userid: string) =>
+	request(`/orbiters/${userid}`, { method: 'DELETE' });
+
+export const updateProfile = async (userid: string, body: UpdateProfileRequest): Promise<void> => {
+	await request(`/users/${userid}`, { method: 'PATCH', json: body });
 };
 
-export const updateProfile = async (
-	userid: string,
-	body: UpdateProfileRequest
-): Promise<UpdateProfileResponse> => {
-	const res = await fetch(`/api/v1/users/${userid}`, {
-		method: 'PATCH',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(body)
-	});
-
-	if (!res.ok) {
-		const data = await res.json();
-		throw new Error(data.error?.message ?? '수정에 실패했습니다.');
-	}
-
-	return res.json();
-};
-
-export async function uploadProfileImage(
-	userid: string,
-	file: File
-): Promise<{ profile_image: string }> {
-	const formData = new FormData();
-	formData.append('profile_image', file);
-
-	const res = await fetch(`/api/v1/users/${userid}/profile-image`, {
+export const uploadProfileImage = (userid: string, file: File) => {
+	const form = new FormData();
+	form.append('profile_image', file);
+	return request<{ profile_image: string }>(`/users/${userid}/profile-image`, {
 		method: 'POST',
-		body: formData
+		form
 	});
-	if (!res.ok) throw new Error('profile image upload failed');
-	return res.json();
-}
+};
 
-export async function deleteProfileImage(userid: string): Promise<void> {
-	const res = await fetch(`/api/v1/users/${userid}/profile-image`, {
-		method: 'DELETE'
-	});
-	if (!res.ok) throw new Error('profile image delete failed');
-}
+export const deleteProfileImage = (userid: string) =>
+	request(`/users/${userid}/profile-image`, { method: 'DELETE' });

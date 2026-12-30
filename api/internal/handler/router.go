@@ -9,7 +9,7 @@ import (
 func RegisterRoutes(
 	r *gin.Engine,
 	authHandler AuthHandler,
-	taskHandler TaskHandler,
+	eventHandler EventHandler,
 	userHandler UserHandler,
 	orbitHandler OrbitHandler,
 	searchHandler SearchHandler,
@@ -30,35 +30,46 @@ func RegisterRoutes(
 			auth.POST("/login/oauth", authHandler.OauthLogin)
 		}
 
-		tasks := v1.Group("/tasks")
-		tasks.Use(middleware.AuthMiddleware())
+		events := v1.Group("/events")
+		events.Use(middleware.AuthMiddleware())
 		{
-			tasks.POST("", taskHandler.CreateTask)
-			tasks.PATCH("/:task_id", taskHandler.UpdateTask)
-			tasks.DELETE("/:task_id", taskHandler.DeleteTask)
-			tasks.POST("/:task_id/toggle", taskHandler.ToggleTask)
+			events.POST("", eventHandler.CreateEvent)
+			events.PATCH("/:event_id", eventHandler.UpdateEvent)
+			events.DELETE("/:event_id", eventHandler.DeleteEvent)
+			events.PUT("/:event_id/completion", eventHandler.SetCompletion)
 
-			tasks.POST("/:task_id/reactions", reactionHandler.AddReaction)
-			tasks.DELETE("/:task_id/reactions", reactionHandler.RemoveReaction)
+			events.POST("/:event_id/reactions", reactionHandler.AddReaction)
+			events.DELETE("/:event_id/reactions", reactionHandler.RemoveReaction)
+		}
+
+		// 로그인한 사용자 본인
+		me := v1.Group("/me")
+		me.Use(middleware.AuthMiddleware())
+		{
+			me.GET("", userHandler.GetMe)
+			me.GET("/orbit-events", eventHandler.GetOrbitEventsByMonth)
+		}
+
+		profiles := v1.Group("/profiles")
+		profiles.Use(middleware.OptionalAuthMiddleware())
+		{
+			profiles.GET("/:username", userHandler.GetProfile)
 		}
 
 		users := v1.Group("/users")
 		users.Use(middleware.OptionalAuthMiddleware())
 		{
-			users.GET("/:userid", userHandler.GetProfile)
-			users.GET("/:userid/tasks", taskHandler.GetTasksByMonth)
+			users.GET("/:userid/events", eventHandler.GetEventsByMonth)
 		}
 
 		usersProtected := v1.Group("/users")
 		usersProtected.Use(middleware.AuthMiddleware())
 		{
-			usersProtected.GET("/me", userHandler.GetMe)
 			usersProtected.PATCH("/:userid", userHandler.UpdateProfile)
 			usersProtected.POST("/:userid/profile-image", userHandler.UploadProfileImage)
 			usersProtected.DELETE("/:userid/profile-image", userHandler.DeleteProfileImage)
 			usersProtected.POST("/:userid/orbit", orbitHandler.Enter)
 			usersProtected.DELETE("/:userid/orbit", orbitHandler.Leave)
-			usersProtected.GET("/:userid/orbit-schedules", taskHandler.GetOrbitSchedulesByMonth)
 		}
 
 		// 나를 Orbit한 사람과 받은 요청

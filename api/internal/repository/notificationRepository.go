@@ -8,8 +8,8 @@ import (
 )
 
 type NotificationRepository interface {
-	Upsert(tx *gorm.DB, n *model.Notification) error                                              // 추가
-	DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, nType model.NotificationType) error // 추가
+	Upsert(tx *gorm.DB, n *model.Notification) error                                                // 추가
+	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error // 추가
 	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
 	FindByReceiverID(receiverID string) ([]*model.Notification, error)
 	CountUnread(receiverID string) (int64, error)
@@ -46,9 +46,9 @@ func (r *notificationRepository) Upsert(tx *gorm.DB, n *model.Notification) erro
 		Create(n).Error
 }
 
-func (r *notificationRepository) DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, nType model.NotificationType) error {
+func (r *notificationRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error {
 	return r.getDB(tx).
-		Where("actor_id = ? AND target_id = ? AND type = ?", actorID, taskID, nType).
+		Where("actor_id = ? AND target_id = ? AND type = ?", actorID, eventID, nType).
 		Delete(&model.Notification{}).Error
 }
 

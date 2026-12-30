@@ -1,18 +1,9 @@
-import { json } from '@sveltejs/kit';
-import type { RequestHandler } from '@sveltejs/kit';
-import { GO_API_URL } from '$env/static/private';
+import type { RequestHandler } from './$types';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
 
 export const GET: RequestHandler = async ({ fetch, url, cookies }) => {
-	const username = url.searchParams.get('username');
-
-	const res = await fetchWithRefresh(
-		`${GO_API_URL}/api/v1/auth/check?username=${username}`,
-		{ method: 'GET' },
-		cookies,
-		fetch
+	const query = new URLSearchParams({ username: url.searchParams.get('username') ?? '' });
+	return fetchWithRefresh(`/auth/check?${query}`, { method: 'GET' }, cookies, fetch).then(
+		(res) => new Response(res.body, { status: res.status })
 	);
-
-	const data = await res.json();
-	return json(data, { status: res.status });
 };

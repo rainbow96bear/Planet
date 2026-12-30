@@ -1,0 +1,146 @@
+package repository
+
+import (
+	"planet/internal/dto"
+	"planet/internal/model"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type EventRepository interface {
+	CreateEvent(tx *gorm.DB, event *model.Event) error
+	DeleteEvent(tx *gorm.DB, eventId string) error
+	UpdateEvent(tx *gorm.DB, event *model.Event) error
+	GetEventByID(eventId string) (*model.Event, error)
+	GetVisibleEvent(eventID, viewerID string) (*model.Event, error)
+	GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error)
+	GetOrbitEventsByMonth(orbiterID string, year, month int) ([]*dto.OrbitEventResponse, error)
+	// SetCompletion은 완료 여부를 바꾼다. 이미 같은 값이면 false를 반환한다.
+	SetCompletion(tx *gorm.DB, eventID string, completed bool) (changed bool, err error)
+}
+
+type eventRepository struct {
+	db *gorm.DB
+}
+
+// kst는 캘린더의 "월" 경계를 정하는 시간대다.
+// 한국은 서머타임이 없어 고정 오프셋으로 충분하고, 실행 환경의 tzdata에도 의존하지 않는다.
+var kst = time.FixedZone("KST", 9*60*60)
+
+// monthRange는 한국 시간 기준 해당 월의 [시작, 다음 달 시작) 구간을 반환한다.
+func monthRange(year, month int) (start, end time.Time) {
+	start = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, kst)
+	return start, start.AddDate(0, 1, 0)
+}
+
+func NewEventRepository(db *gorm.DB) EventRepository {
+	return &eventRepository{db: db}
+}
+
+func (r *eventRepository) getDB(tx *gorm.DB) *gorm.DB {
+	if tx != nil {
+		return tx
+	}
+	return r.db
+}
+
+func (r *eventRepository) CreateEvent(tx *gorm.DB, event *model.Event) error {
+	return r.getDB(tx).Create(event).Error
+}
+
+// UpdateEvent는 Title/Description/StartAt/EndAt/Visibility만 갱신한다.
+// UserID/IsCompleted/DeletedAt 등은 이 경로로 바뀌지 않도록 Select로 컬럼을 한정한다.
+func (r *eventRepository) UpdateEvent(tx *gorm.DB, event *model.Event) error {
+	return r.getDB(tx).Model(&model.Event{}).
+		Where("id = ?", event.ID).
+		Select("Title", "Description", "StartAt", "EndAt", "Visibility").
+		Updates(event).Error
+}
+
+func (r *eventRepository) DeleteEvent(tx *gorm.DB, eventId string) error {
+	return r.getDB(tx).Where("id = ?", eventId).Delete(&model.Event{}).Error
+}
+
+func (r *eventRepository) GetEventByID(eventId string) (*model.Event, error) {
+	var event model.Event
+	if err := r.db.Where("id = ?", eventId).First(&event).Error; err != nil {
+		return nil, err
+	}
+	return &event, nil
+}
+
+// GetVisibleEvent는 viewerID가 볼 수 있는 일정만 반환한다.
+// 볼 수 없는 일정은 존재 여부를 알리지 않도록 없는 일정과 같은 오류(ErrRecordNotFound)를 준다.
+func (r *eventRepository) GetVisibleEvent(eventID, viewerID string) (*model.Event, error) {
+	var event model.Event
+	visible, viewer := visibleTo("events", viewerID)
+	if err := r.db.Where("id = ?", eventID).Where(visible, viewer).First(&event).Error; err != nil {
+		return nil, err
+	}
+	return &event, nil
+}
+
+func (r *eventRepository) GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error) {
+	var events []*model.Event
+
+	startDate, endDate := monthRange(year, month)
+
+	visible, viewer := visibleTo("events", viewerID)
+	if err := r.db.
+		Where("user_id = ? AND start_at >= ? AND start_at < ?", userid, startDate, endDate).
+		Where(visible, viewer).
+		Order("start_at ASC").
+		Find(&events).Error; err != nil {
+		return nil, err
+	}
+
+	return events, nil
+}
+
+// GetOrbitEventsByMonth는 orbiterID(요청자)가 Orbit한 사용자들의
+// Event 중 볼 수 있는 것만 Calendar 조회 범위(year/month) 내에서 가져온다.
+//
+// Private Event는 SQL WHERE 절에서 원천적으로 제외된다 — Backend가 Private
+// 데이터를 응답에 담아 Frontend로 내려보내는 일 자체가 없다.
+//
+// feedRepository.FindFeed와 동일하게, orbits 테이블을 서브쿼리로 IN 절에 넣어
+// "내가 Orbit한 사람 목록"과 "그 사람들의 Event 조회"를 한 쿼리로 처리한다.
+func (r *eventRepository) GetOrbitEventsByMonth(orbiterID string, year, month int) ([]*dto.OrbitEventResponse, error) {
+	var result []*dto.OrbitEventResponse
+
+	startDate, endDate := monthRange(year, month)
+
+	visible, viewer := visibleTo("t", orbiterID)
+	err := r.db.
+		Table("events t").
+		Select(`
+			t.id,
+			t.user_id,
+			u.nickname      AS nickname,
+			u.profile_image AS profile_image,
+			t.title,
+			t.start_at,
+			t.end_at
+		`).
+		Joins("JOIN users u ON u.id = t.user_id AND u.deleted_at IS NULL").
+		Where("t.user_id IN (?)",
+			r.db.Table("orbits").
+				Select("orbited_id").
+				Where("orbiter_id = ? AND status = ?", orbiterID, model.OrbitStatusAccepted),
+		).
+		Where(visible, viewer).
+		Where("t.deleted_at IS NULL").
+		Where("t.start_at >= ? AND t.start_at < ?", startDate, endDate).
+		Order("t.start_at ASC").
+		Scan(&result).Error
+
+	return result, err
+}
+
+func (r *eventRepository) SetCompletion(tx *gorm.DB, eventID string, completed bool) (bool, error) {
+	res := r.getDB(tx).Model(&model.Event{}).
+		Where("id = ? AND is_completed <> ?", eventID, completed).
+		Update("is_completed", completed)
+	return res.RowsAffected > 0, res.Error
+}

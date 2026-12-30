@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { endMinutesClamped, startMinutes, toScheduleRange, yearMonthInKst } from './schedule';
+import {
+	endMinutesClamped,
+	formatTimeRange,
+	startMinutes,
+	toScheduleRange,
+	yearMonthInKst
+} from './schedule';
 
 // 시간대는 vitest.config.ts에서 Asia/Seoul로 고정한다.
 describe('toScheduleRange', () => {
@@ -21,6 +27,15 @@ describe('toScheduleRange', () => {
 		expect(start_at).toBe('2027-01-30T15:00:00.000Z');
 		expect(end_at).toBe('2027-01-31T14:59:59.000Z');
 		expect(new Date(end_at).getDate()).toBe(31);
+	});
+});
+
+describe('formatTimeRange', () => {
+	it('종일과 시간 일정을 구분한다', () => {
+		const allDay = toScheduleRange(2027, 1, 5, null);
+		const timed = toScheduleRange(2027, 1, 5, { start: '09:00', end: '10:30' });
+		expect(formatTimeRange(allDay.start_at, allDay.end_at)).toBe('종일');
+		expect(formatTimeRange(timed.start_at, timed.end_at)).toBe('09:00–10:30');
 	});
 });
 

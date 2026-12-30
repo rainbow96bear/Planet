@@ -57,10 +57,11 @@ func (s *searchService) SearchUsers(req *dto.SearchUsersRequest) ([]*dto.SearchU
 		}
 
 		result[i] = &dto.SearchUsersResponse{
-			UserId:     u.ID,
-			Username:   u.Username,
-			Nickname:   u.Nickname,
-			IsOrbiting: isOrbiting,
+			UserId:       u.ID,
+			Username:     u.Username,
+			Nickname:     u.Nickname,
+			ProfileImage: u.ProfileImage,
+			IsOrbiting:   isOrbiting,
 		}
 	}
 	return result, nil

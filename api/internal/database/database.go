@@ -15,7 +15,9 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.New(postgres.Config{
 		DSN:                  cfg.DB.DSN(),
 		PreferSimpleProtocol: true, // PgBouncer/Supavisor 풀링 모드에서 prepared statement 충돌 방지
-	}), &gorm.Config{})
+	}), &gorm.Config{
+		TranslateError: true, // 중복 키 오류를 gorm.ErrDuplicatedKey로 구분한다
+	})
 	if err != nil {
 		return nil, err
 	}

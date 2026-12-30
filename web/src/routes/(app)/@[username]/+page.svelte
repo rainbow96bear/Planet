@@ -1,0 +1,82 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { enterOrbit, leaveOrbit } from '$lib/api/user';
+	import Calendar from '$lib/components/Calendar.svelte';
+	import ProfileHeader from '$lib/components/ProfileHeader.svelte';
+	import type { OrbitStatus } from '$lib/types/user';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
+
+	const profile = $derived(data.profile);
+	let orbitStatus = $derived(data.profile.orbit_status);
+	let calendar = $state<Calendar>();
+	let busy = $state(false);
+	let errorMessage = $state('');
+
+	// Orbit 상태가 바뀌면 볼 수 있는 일정도 달라지므로 다시 불러온다.
+	async function changeOrbit(action: () => Promise<OrbitStatus>) {
+		busy = true;
+		errorMessage = '';
+		try {
+			orbitStatus = await action();
+			await calendar?.reload();
+		} catch (e) {
+			errorMessage = e instanceof Error ? e.message : '처리에 실패했습니다.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function handleEnter() {
+		if (!data.user) {
+			await goto(resolve('/login'));
+			return;
+		}
+		await changeOrbit(() => enterOrbit(profile.id));
+	}
+
+	async function handleLeave() {
+		if (orbitStatus === 'accepted') {
+			const message = profile.orbit_approval
+				? 'Orbit을 해제할까요? 다시 연결하려면 상대가 요청을 수락해야 합니다.'
+				: 'Orbit을 해제할까요?';
+			if (!confirm(message)) return;
+		}
+		await changeOrbit(async () => {
+			await leaveOrbit(profile.id);
+			return 'none';
+		});
+	}
+</script>
+
+<svelte:head><title>{profile.nickname} (@{profile.username}) · Planet</title></svelte:head>
+
+<div class="page">
+	<ProfileHeader
+		{profile}
+		{orbitStatus}
+		{busy}
+		onEnterOrbit={handleEnter}
+		onLeaveOrbit={handleLeave}
+	/>
+	{#if errorMessage}<p class="alert" role="alert">{errorMessage}</p>{/if}
+
+	<!-- 다른 사람의 프로필로 이동하면 달력 상태를 새로 시작한다. -->
+	{#key profile.id}
+		<Calendar
+			bind:this={calendar}
+			userid={profile.id}
+			isOwner={profile.is_owner}
+			title={profile.is_owner ? '내 일정' : `${profile.nickname}님의 일정`}
+			initial={data.calendar}
+		/>
+	{/key}
+</div>
+
+<style>
+	.alert {
+		margin-bottom: var(--space-md);
+	}
+</style>

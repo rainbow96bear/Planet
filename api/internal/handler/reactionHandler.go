@@ -31,11 +31,11 @@ func (h *reactionHandler) AddReaction(c *gin.Context) {
 		return
 	}
 
-	req.TaskID = c.Param("task_id")
+	req.EventID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
 	reaction, err := h.reactionSvc.AddReaction(&req)
-	if errors.Is(err, service.ErrTaskNotFound) {
+	if errors.Is(err, service.ErrEventNotFound) {
 		pkg.Fail(c, 404, err.Error())
 		return
 	}
@@ -54,7 +54,7 @@ func (h *reactionHandler) RemoveReaction(c *gin.Context) {
 		return
 	}
 
-	req.TaskID = c.Param("task_id")
+	req.EventID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
 	if err := h.reactionSvc.RemoveReaction(&req); err != nil {

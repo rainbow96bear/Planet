@@ -1,0 +1,35 @@
+<script lang="ts" module>
+	const PATHS = {
+		home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+		compass: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',
+		plus: 'M12 5v14M5 12h14',
+		bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+		user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 20c0-3.5 3.6-5.5 8-5.5s8 2 8 5.5',
+		search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+		left: 'M15 18l-6-6 6-6',
+		right: 'M9 18l6-6-6-6',
+		check: 'M5 12.5l4.5 4.5L19 7.5',
+		close: 'M6 6l12 12M18 6L6 18',
+		lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+		people:
+			'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 19c0-3 3-4.5 6.5-4.5s6.5 1.5 6.5 4.5M16 5.5a3.5 3.5 0 0 1 0 6.5M18 15c2 .6 3.5 2 3.5 4',
+		calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
+	} as const;
+	export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+	let { name, size = 20 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg
+	width={size}
+	height={size}
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="2"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"><path d={PATHS[name]} /></svg
+>

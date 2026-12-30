@@ -1,0 +1,148 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { getNotifications, markAllRead } from '$lib/api/notification';
+	import { refreshUnread, unread } from '$lib/state/unread.svelte';
+	import type { Notification } from '$lib/types/notification';
+	import { timeAgo } from '$lib/utils/date';
+	import Avatar from './Avatar.svelte';
+
+	let { onNavigate }: { onNavigate?: () => void } = $props();
+
+	const FILTERS = [
+		{ value: 'all', label: '전체' },
+		{ value: 'orbit', label: 'Orbit' },
+		{ value: 'reaction', label: '반응' }
+	] as const;
+
+	const MESSAGE: Record<Notification['type'], string> = {
+		orbit_entered: '님이 나를 Orbit했습니다',
+		orbit_requested: '님이 Orbit을 요청했습니다',
+		orbit_accepted: '님이 Orbit 요청을 수락했습니다',
+		reaction: '님이 내 일정에 반응했습니다',
+		comment: '님이 내 일정에 댓글을 남겼습니다'
+	};
+
+	let notifications = $state<Notification[]>([]);
+	let status = $state<'loading' | 'ready' | 'error'>('loading');
+	let filter = $state<(typeof FILTERS)[number]['value']>('all');
+	let actionError = $state('');
+
+	const filtered = $derived(
+		notifications.filter(
+			(n) => filter === 'all' || n.type.startsWith('orbit_') === (filter === 'orbit')
+		)
+	);
+
+	async function load() {
+		status = 'loading';
+		try {
+			notifications = await getNotifications();
+			status = 'ready';
+			refreshUnread();
+		} catch {
+			status = 'error';
+		}
+	}
+	onMount(load);
+
+	async function handleMarkAll() {
+		const previous = notifications;
+		const previousCount = unread.count;
+		actionError = '';
+		notifications = notifications.map((n) => ({ ...n, is_read: true }));
+		unread.count = 0;
+		try {
+			await markAllRead();
+		} catch {
+			notifications = previous;
+			unread.count = previousCount;
+			actionError = '읽음으로 바꾸지 못했습니다.';
+		}
+	}
+</script>
+
+<div class="toolbar">
+	<div class="segmented" role="group" aria-label="알림 종류">
+		{#each FILTERS as f (f.value)}
+			<button aria-pressed={filter === f.value} onclick={() => (filter = f.value)}>{f.label}</button
+			>
+		{/each}
+	</div>
+	<button class="btn ghost" onclick={handleMarkAll} disabled={unread.count === 0}>모두 읽음</button>
+</div>
+
+{#if actionError}<p class="alert" role="alert">{actionError}</p>{/if}
+
+{#if status === 'loading'}
+	<div class="empty" role="status"><span class="spinner"></span>불러오는 중</div>
+{:else if status === 'error'}
+	<div class="empty">
+		<strong>알림을 불러오지 못했습니다</strong>
+		<button class="btn" onclick={load}>다시 시도</button>
+	</div>
+{:else if filtered.length === 0}
+	<div class="empty">
+		<strong>알림이 없습니다</strong>
+		<span class="hint">Orbit 요청이나 반응이 오면 여기에 표시됩니다.</span>
+	</div>
+{:else}
+	<ul class="items">
+		{#each filtered as n (n.id)}
+			<li>
+				<a
+					class="item"
+					class:unread={!n.is_read}
+					href={n.type === 'orbit_requested'
+						? resolve('/orbiters')
+						: resolve('/(app)/@[username]', { username: n.actor_username })}
+					onclick={onNavigate}
+				>
+					<Avatar name={n.actor_nickname} src={n.actor_profile_image} />
+					<span class="text">
+						<span><b>{n.actor_nickname}</b>{MESSAGE[n.type]}</span>
+						<span class="hint">{timeAgo(n.created_at)}</span>
+					</span>
+					{#if !n.is_read}<span class="dot"><span class="sr-only">안 읽음</span></span>{/if}
+				</a>
+			</li>
+		{/each}
+	</ul>
+{/if}
+
+<style>
+	.toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-xs);
+		padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+	}
+	.item {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		padding: var(--space-sm) var(--space-md);
+		border-top: 1px solid var(--border-subtle);
+	}
+	.item:hover {
+		background: var(--surface-hover);
+	}
+	.item.unread {
+		background: rgba(var(--planet-primary-rgb), 0.07);
+	}
+	.text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.dot {
+		flex-shrink: 0;
+		width: 8px;
+		height: 8px;
+		background: var(--planet-primary);
+		border-radius: 50%;
+	}
+</style>

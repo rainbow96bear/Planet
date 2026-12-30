@@ -17,6 +17,11 @@ import (
 	"gorm.io/gorm"
 )
 
+var (
+	ErrNameTaken        = errors.New("이미 사용 중인 아이디 또는 닉네임입니다")
+	ErrInvalidTempToken = errors.New("로그인 정보가 만료됐습니다")
+)
+
 type AuthService interface {
 	CreateUser(*dto.CreateUserRequest) (*dto.CreateUserResponse, error)
 	CreateOAuthUser(*dto.CreateOAuthUserRequest) (*dto.CreateOAuthUserResponse, error)
@@ -76,6 +81,9 @@ func (s *authService) CreateUser(req *dto.CreateUserRequest) (*dto.CreateUserRes
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		return s.userRepo.CreateUser(tx, user)
 	}); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, ErrNameTaken
+		}
 		slog.Error("failed to create user", "username", req.Username, "error", err)
 		return nil, err
 	}
@@ -106,7 +114,7 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 	claims, err := pkg.ParseTempToken(req.TempToken)
 	if err != nil {
 		slog.Warn("invalid temp token on oauth signup", "error", err)
-		return nil, errors.New("invalid temp token")
+		return nil, ErrInvalidTempToken
 	}
 
 	now := time.Now()
@@ -127,6 +135,9 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		return s.userRepo.CreateUser(tx, user)
 	}); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, ErrNameTaken
+		}
 		slog.Error("failed to create oauth user", "username", req.Username, "provider", claims.Provider, "error", err)
 		return nil, err
 	}
