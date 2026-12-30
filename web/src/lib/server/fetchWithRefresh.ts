@@ -9,18 +9,25 @@ async function refreshSession(cookies: Cookies, fetchFn: typeof fetch): Promise<
 		method: 'POST',
 		headers: { Authorization: `Bearer ${refreshToken}` }
 	});
-	if (!res.ok) {
-		cookies.delete('access_token', { path: '/' });
-		cookies.delete('refresh_token', { path: '/' });
+	if (res.status === 401) {
+		// 로그아웃했거나 만료 · 정지 · 탈퇴한 세션
+		clearSessionCookies(cookies);
 		return null;
 	}
+	// 일시적인 장애로 로그인이 풀리면 안 되므로 쿠키를 남기고 오류로 알린다.
+	if (!res.ok) throw new Error(`session refresh failed: ${res.status}`);
 
 	const data = await res.json();
 	setSessionCookies(cookies, data);
 	return data.access_token;
 }
 
-// 만료 시간은 Go 백엔드의 토큰 만료 시간과 일치해야 한다.
+export function clearSessionCookies(cookies: Cookies) {
+	cookies.delete('access_token', { path: '/' });
+	cookies.delete('refresh_token', { path: '/' });
+}
+
+// 만료 시간은 Go 백엔드의 AccessTokenTTL, sessionTTL과 일치해야 한다.
 export function setSessionCookies(
 	cookies: Cookies,
 	tokens: { access_token: string; refresh_token: string }
@@ -28,12 +35,12 @@ export function setSessionCookies(
 	cookies.set('access_token', tokens.access_token, {
 		httpOnly: true,
 		path: '/',
-		maxAge: 60 * 60
+		maxAge: 60 * 15
 	});
 	cookies.set('refresh_token', tokens.refresh_token, {
 		httpOnly: true,
 		path: '/',
-		maxAge: 60 * 60 * 24 * 7
+		maxAge: 60 * 60 * 24 * 30
 	});
 }
 

@@ -20,7 +20,7 @@ func New(t *testing.T) *gorm.DB {
 		t.Skip("TEST_DATABASE_DSN이 없어 DB 테스트를 건너뜁니다")
 	}
 	open := func(dsn string) *gorm.DB {
-		db, err := gorm.Open(postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true}), &gorm.Config{})
+		db, err := gorm.Open(postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true}), &gorm.Config{TranslateError: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func New(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
 
 	db := open(dsn + " search_path=" + schema)
-	if err := db.AutoMigrate(&model.User{}, &model.Event{}, &model.Orbit{}, &model.Feed{}, &model.Notification{}, &model.Reaction{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Event{}, &model.Orbit{}, &model.Feed{}, &model.Notification{}, &model.Reaction{}, &model.Session{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

@@ -5,6 +5,7 @@
 	import { logout } from '$lib/api/auth';
 	import { deleteProfileImage, updateProfile, uploadProfileImage } from '$lib/api/user';
 	import Avatar from '$lib/components/Avatar.svelte';
+	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { validateNickname } from '$lib/utils/validation';
 	import type { PageData } from './$types';
@@ -20,6 +21,7 @@
 	let busy = $state<'save' | 'image' | 'logout' | null>(null);
 	let error = $state('');
 	let saved = $state(false);
+	let deleting = $state(false);
 
 	const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 
@@ -148,8 +150,17 @@
 		</button>
 	</form>
 
-	<button class="btn ghost logout" onclick={handleLogout} disabled={busy !== null}>로그아웃</button>
+	<div class="account">
+		<button class="btn ghost" onclick={handleLogout} disabled={busy !== null}>로그아웃</button>
+		<button class="btn danger" onclick={() => (deleting = true)} disabled={busy !== null}
+			>계정 삭제</button
+		>
+	</div>
 </div>
+
+{#if deleting}
+	<DeleteAccountModal username={user.username} onClose={() => (deleting = false)} />
+{/if}
 
 <style>
 	.start {
@@ -173,8 +184,10 @@
 	.off {
 		opacity: 0.5;
 	}
-	.logout {
+	.account {
 		display: flex;
-		margin: var(--space-md) auto 0;
+		justify-content: center;
+		gap: var(--space-xs);
+		margin-top: var(--space-md);
 	}
 </style>

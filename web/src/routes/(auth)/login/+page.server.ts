@@ -4,5 +4,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const { user } = await parent();
 	if (user) redirect(302, '/');
-	return { failed: url.searchParams.has('error'), joined: url.searchParams.has('joined') };
+	return { error: url.searchParams.get('error') };
 };

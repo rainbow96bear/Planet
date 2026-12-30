@@ -16,8 +16,9 @@ type User struct {
 
 	Email string `gorm:"index;type:varchar(254)"`
 
-	Provider   string `gorm:"default:'local';not null;type:varchar(20)"` // "local", "kakao", "naver"
-	ProviderID string `gorm:"index"`
+	// 소셜 계정 하나로 동시에 가입 요청을 보내도 계정이 하나만 생기도록 유니크 제약을 건다.
+	Provider   string `gorm:"default:'local';not null;type:varchar(20);uniqueIndex:idx_users_social,where:provider <> 'local'"` // "local", "kakao", "naver"
+	ProviderID string `gorm:"uniqueIndex:idx_users_social,where:provider <> 'local'"`
 
 	UserStatus string `gorm:"default:'active';not null;type:varchar(20)"` // "active", "suspended", "banned"
 

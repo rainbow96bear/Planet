@@ -18,6 +18,7 @@ type AuthHandler interface {
 	Login(c *gin.Context)
 	OauthLogin(c *gin.Context)
 	Refresh(c *gin.Context)
+	Logout(c *gin.Context)
 }
 
 type authHandler struct {
@@ -91,12 +92,7 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 		return
 	}
 
-	tempToken := c.GetHeader("Authorization")
-	if tempToken == "" {
-		pkg.Fail(c, 401, "temp token이 없습니다")
-		return
-	}
-	req.TempToken = strings.TrimPrefix(tempToken, "Bearer ")
+	req.TempToken = bearerToken(c)
 
 	// 이미지는 선택 사항이다. 첨부했다면 형식과 크기 검사를 통과해야 한다.
 	image, ok := readProfileImage(c)
@@ -105,13 +101,13 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 	req.ProfileImage = image
 
-	user, err := h.authSvc.CreateOAuthUser(&req)
+	tokens, err := h.authSvc.CreateOAuthUser(&req)
 	if err != nil {
 		failSignup(c, err)
 		return
 	}
 
-	pkg.Success(c, 201, user)
+	pkg.Success(c, 201, tokens)
 }
 
 func failSignup(c *gin.Context, err error) {
@@ -144,48 +140,68 @@ func (h *authHandler) CheckUsername(c *gin.Context) {
 func (h *authHandler) Login(c *gin.Context) {
 	var req dto.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		pkg.Fail(c, 400, err.Error())
 		return
 	}
 
 	res, err := h.authSvc.Login(&req)
 	if err != nil {
-		c.JSON(401, gin.H{"error": "invalid credentials"})
+		failLogin(c, err)
 		return
 	}
-
-	c.JSON(200, res)
+	pkg.Success(c, 200, res)
 }
 
 func (h *authHandler) OauthLogin(c *gin.Context) {
 	var req dto.OauthLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": err.Error()})
+		pkg.Fail(c, 400, err.Error())
 		return
 	}
 
 	res, err := h.authSvc.OauthLogin(c.Request.Context(), &req)
 	if err != nil {
-		c.JSON(401, gin.H{"error": "oauth login failed"})
+		failLogin(c, err)
 		return
 	}
+	pkg.Success(c, 200, res)
+}
 
-	c.JSON(200, res)
+func failLogin(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrAccountDisabled):
+		pkg.Fail(c, 403, err.Error())
+	case errors.Is(err, service.ErrTooManyAttempts):
+		pkg.Fail(c, 429, err.Error())
+	case errors.Is(err, service.ErrBadCredentials):
+		pkg.Fail(c, 401, err.Error())
+	default:
+		pkg.Fail(c, 401, "로그인하지 못했습니다")
+	}
 }
 
 func (h *authHandler) Refresh(c *gin.Context) {
-	authHeader := c.GetHeader("Authorization")
-	if authHeader == "" {
-		pkg.Fail(c, 401, "refresh token이 없습니다")
-		return
-	}
-	refreshToken := strings.TrimPrefix(authHeader, "Bearer ")
-
-	res, err := h.authSvc.Refresh(&dto.RefreshRequest{RefreshToken: refreshToken})
-	if err != nil {
+	res, err := h.authSvc.Refresh(bearerToken(c))
+	if errors.Is(err, service.ErrInvalidSession) {
 		pkg.Fail(c, 401, err.Error())
 		return
 	}
-
+	if err != nil {
+		// 401을 주면 웹이 로그아웃으로 처리하므로 일시적인 장애와 구분한다.
+		pkg.Fail(c, 500, "로그인 상태를 확인하지 못했습니다")
+		return
+	}
 	pkg.Success(c, 200, res)
+}
+
+func (h *authHandler) Logout(c *gin.Context) {
+	if err := h.authSvc.Logout(bearerToken(c)); err != nil {
+		pkg.Fail(c, 500, "로그아웃하지 못했습니다")
+		return
+	}
+	c.Status(204)
+}
+
+func bearerToken(c *gin.Context) string {
+	return strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
 }

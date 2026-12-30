@@ -57,6 +57,7 @@ func main() {
 		&model.Feed{},
 		&model.Notification{},
 		&model.Reaction{},
+		&model.Session{},
 	); err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			slog.Info("migration skipped (already exists)")
@@ -84,11 +85,12 @@ func main() {
 	orbitRepo := repository.NewOrbitRepository(db)
 	feedRepo := repository.NewFeedRepository(db)
 	notificationRepo := repository.NewNotificationRepository(db)
+	sessionRepo := repository.NewSessionRepository(db)
 	reactionRepo := repository.NewReactionRepository(db)
 
 	oauthVerifier := oauth.NewVerifier(oauth.Credentials(cfg.Kakao), oauth.Credentials(cfg.Naver))
 
-	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier)
+	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier, sessionRepo)
 	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo)
 	userSvc := service.NewUserService(db, userRepo, orbitRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
 	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo)
@@ -127,6 +129,7 @@ func main() {
 
 	handler.RegisterRoutes(
 		r,
+		cfg.App.PasswordLogin,
 		authHandler,
 		eventHandler,
 		userHandler,

@@ -46,6 +46,7 @@ Planet은 그 사이에 있습니다. 지나간 순간이 아니라 **앞으로�
 **계정**
 - 카카오 · 네이버 로그인
 - 프로필 이미지와 닉네임 수정
+- 회원 탈퇴: 모든 데이터 즉시 삭제
 
 ---
 
@@ -70,6 +71,7 @@ flowchart LR
 ```
 
 - **토큰을 브라우저에 노출하지 않습니다.** JWT는 httpOnly 쿠키에 두고, SvelteKit 서버가 Go API 호출에 붙입니다.
+- **로그아웃하면 서버에서도 세션이 사라집니다.** refresh token은 해시만 DB에 저장하고, access token은 15분만 유효합니다.
 - **웹의 `/api/v1` 요청은 한 곳에서 전달합니다.** 권한은 Go API가 검사합니다.
 - **Go API는 Handler → Service → Repository** 계층으로 나뉩니다.
 - **볼 수 없는 일정은 SQL 조건에서 제외합니다.** 공개 범위 규칙을 한 함수에 모아 캘린더, 피드, 반응에 똑같이 적용합니다.
@@ -111,7 +113,7 @@ cp api/.env.example api/.env
 cp web/.env.example web/.env
 ```
 
-아래 명령을 세 번 실행해 나온 값을 `api/.env`의 `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`, `TEMP_TOKEN_SECRET`에 하나씩 넣습니다.
+아래 명령을 두 번 실행해 나온 값을 `api/.env`의 `ACCESS_TOKEN_SECRET`, `TEMP_TOKEN_SECRET`에 하나씩 넣습니다.
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -166,7 +168,7 @@ cd web && npm run check && npm run lint && npm test
 - [x] 공개 범위 3단계: 나만 보기 / Orbit 공개 / 전체 공개, 기본값은 나만 보기
 - [x] Orbit 요청과 승인
 - [x] 일정 용어를 `events`로 통일하고 URL 정리 (`/@username`, `/explore`)
-- [ ] 세션 관리 강화, 회원 탈퇴
+- [x] 세션 관리 강화, 회원 탈퇴
 
 ### 2단계 · 모바일 중심 화면
 - [x] 오늘의 내 일정과 Orbit 일정을 보여주는 새 홈
