@@ -203,7 +203,7 @@
 
 <style>
 	.terms-wrapper {
-		margin: var(--space-lg) 0 var(--space-xs);
+		margin: 0;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
@@ -404,5 +404,15 @@
 			padding: 0 0.7rem;
 			font-size: 0.72rem;
 		}
+	}
+
+	/* 글자까지 포함한 줄 전체를 누를 수 있게 한다. */
+	.terms-check {
+		flex: 1;
+		min-height: var(--tap);
+	}
+	.terms-toggle {
+		min-width: var(--tap);
+		min-height: 36px;
 	}
 </style>

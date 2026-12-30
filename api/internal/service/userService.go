@@ -13,6 +13,7 @@ import (
 
 type UserService interface {
 	GetProfile(*dto.GetProfileRequest) (*dto.GetProfileResponse, error)
+	GetMe(userID string) (*dto.GetProfileResponse, error)
 	UpdateProfile(*dto.UpdateProfileRequest) (*dto.UpdateProfileResponse, error)
 	UploadProfileImage(*dto.UploadProfileImageRequest) (*dto.UploadProfileImageResponse, error)
 	DeleteProfileImage(userID string) error
@@ -22,7 +23,7 @@ type userService struct {
 	db               *gorm.DB
 	userRepo         repository.UserRepository
 	orbitRepo        repository.OrbitRepository
-	taskRepo         repository.TaskRepository
+	eventRepo        repository.EventRepository
 	feedRepo         repository.FeedRepository
 	notificationRepo repository.NotificationRepository
 	fileStorage      storage.FileStorage
@@ -32,7 +33,7 @@ func NewUserService(
 	db *gorm.DB,
 	userRepo repository.UserRepository,
 	orbitRepo repository.OrbitRepository,
-	taskRepo repository.TaskRepository,
+	eventRepo repository.EventRepository,
 	feedRepo repository.FeedRepository,
 	notificationRepo repository.NotificationRepository,
 	fileStorage storage.FileStorage,
@@ -42,7 +43,7 @@ func NewUserService(
 		db:               db,
 		userRepo:         userRepo,
 		orbitRepo:        orbitRepo,
-		taskRepo:         taskRepo,
+		eventRepo:        eventRepo,
 		feedRepo:         feedRepo,
 		notificationRepo: notificationRepo,
 		fileStorage:      fileStorage,
@@ -50,33 +51,49 @@ func NewUserService(
 }
 
 func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileResponse, error) {
-	user, err := s.userRepo.FindByUserId(req.UserId)
+	user, err := s.userRepo.FindByUsername(req.Username)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrUserNotFound
+	}
 	if err != nil {
-		slog.Error("failed to fetch user profile", "user_id", req.UserId, "error", err)
+		slog.Error("failed to fetch user profile", "username", req.Username, "error", err)
+		return nil, err
+	}
+	return s.buildProfile(&user, req.RequesterUserId)
+}
+
+func (s *userService) GetMe(userID string) (*dto.GetProfileResponse, error) {
+	user, err := s.userRepo.FindByUserId(userID)
+	if err != nil {
+		slog.Error("failed to fetch current user", "user_id", userID, "error", err)
+		return nil, err
+	}
+	return s.buildProfile(&user, userID)
+}
+
+func (s *userService) buildProfile(user *model.User, requesterID string) (*dto.GetProfileResponse, error) {
+
+	gravity, err := s.orbitRepo.CountGravity(user.ID)
+	if err != nil {
+		slog.Error("failed to count gravity", "user_id", user.ID, "error", err)
 		return nil, err
 	}
 
-	gravity, err := s.orbitRepo.CountGravity(req.UserId)
+	orbit, err := s.orbitRepo.CountOrbit(user.ID)
 	if err != nil {
-		slog.Error("failed to count gravity", "user_id", req.UserId, "error", err)
+		slog.Error("failed to count orbit", "user_id", user.ID, "error", err)
 		return nil, err
 	}
 
-	orbit, err := s.orbitRepo.CountOrbit(req.UserId)
-	if err != nil {
-		slog.Error("failed to count orbit", "user_id", req.UserId, "error", err)
-		return nil, err
-	}
-
-	isOwner := req.UserId == req.RequesterUserId
+	isOwner := user.ID == requesterID
 
 	orbitStatus := model.OrbitStatusNone
-	if req.RequesterUserId != "" && !isOwner {
-		orbitStatus, err = s.orbitRepo.GetStatus(nil, req.RequesterUserId, req.UserId)
+	if requesterID != "" && !isOwner {
+		orbitStatus, err = s.orbitRepo.GetStatus(nil, requesterID, user.ID)
 		if err != nil {
 			slog.Error("failed to check orbit status",
-				"requester_id", req.RequesterUserId,
-				"target_id", req.UserId,
+				"requester_id", requesterID,
+				"target_id", user.ID,
 				"error", err,
 			)
 			return nil, err
@@ -84,6 +101,7 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 	}
 
 	return &dto.GetProfileResponse{
+		ID:            user.ID,
 		Username:      user.Username,
 		Nickname:      user.Nickname,
 		ProfileImage:  user.ProfileImage,
@@ -117,6 +135,9 @@ func (s *userService) UpdateProfile(req *dto.UpdateProfileRequest) (*dto.UpdateP
 		// 승인을 끄면 누구나 바로 Orbit할 수 있으므로 기다리던 요청도 함께 수락한다.
 		return s.orbitRepo.AcceptAll(tx, req.UserID)
 	}); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, ErrNameTaken
+		}
 		slog.Error("failed to update profile", "user_id", req.UserID, "error", err)
 		return nil, err
 	}

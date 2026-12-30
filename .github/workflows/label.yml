@@ -88,12 +88,9 @@ jobs:
 
     env:
       GO_API_URL: http://localhost:8080
-      ACCESS_TOKEN_SECRET: dummy-secret
       KAKAO_REST_API_KEY: dummy
       KAKAO_REDIRECT_URI: http://localhost/callback
-      KAKAO_CLIENT_SECRET: dummy
       NAVER_CLIENT_ID: dummy
-      NAVER_CLIENT_SECRET: dummy
       NAVER_REDIRECT_URI: http://localhost/callback
 
     steps:

@@ -9,15 +9,15 @@ import (
 // 일정을 다른 사람에게 보여주는 쿼리는 모두 이 함수를 써서 규칙이 갈라지지 않게 한다.
 //
 // Orbit 관계는 조회할 때마다 확인하므로, 해제하거나 내보내면 바로 보이지 않는다.
-// tasks는 쿼리에서 쓰는 tasks 테이블의 이름 또는 별칭이다. 비로그인이면 viewerID는 빈 문자열이다.
-func visibleTo(tasks, viewerID string) (string, sql.NamedArg) {
+// events는 쿼리에서 쓰는 events 테이블의 이름 또는 별칭이다. 비로그인이면 viewerID는 빈 문자열이다.
+func visibleTo(events, viewerID string) (string, sql.NamedArg) {
 	condition := fmt.Sprintf(`(
 		%[1]s.visibility = 'public'
 		OR %[1]s.user_id = @viewer
 		OR (%[1]s.visibility = 'orbiters' AND EXISTS (
 			SELECT 1 FROM orbits o
 			WHERE o.orbiter_id = @viewer AND o.orbited_id = %[1]s.user_id AND o.status = 'accepted'))
-	)`, tasks)
+	)`, events)
 	return condition, sql.Named("viewer", nullableID(viewerID))
 }
 

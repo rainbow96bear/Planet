@@ -21,3 +21,29 @@ export function shiftDate(date: Date, days: number): Date {
 	d.setDate(d.getDate() + days);
 	return d;
 }
+
+export function isSameDay(a: Date, b: Date): boolean {
+	return a.toDateString() === b.toDateString();
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+// 예: 12월 30일 수요일
+export function formatDay(d: Date): string {
+	return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAYS[d.getDay()]}요일`;
+}
+
+// <input type="date">에 쓰는 YYYY-MM-DD (로컬 날짜 기준)
+export function toDateInput(d: Date): string {
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// 예: 방금 전, 5분 전, 3시간 전, 2일 전
+export function timeAgo(iso: string): string {
+	const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+	if (minutes < 1) return '방금 전';
+	if (minutes < 60) return `${minutes}분 전`;
+	const hours = Math.floor(minutes / 60);
+	return hours < 24 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
+}

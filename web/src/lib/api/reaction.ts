@@ -1,37 +1,8 @@
-import type { ReactionType, ToggleReactionBody } from '$lib/types/reaction';
+import type { ReactionType } from '$lib/types/reaction';
+import { request } from './client';
 
-export const addTaskReaction = async (taskId: string, type: ReactionType) => {
-	const res = await fetch(`/api/v1/tasks/${taskId}/reactions`, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json'
-		},
-		body: JSON.stringify({
-			type
-		} satisfies ToggleReactionBody)
-	});
+export const addEventReaction = (eventId: string, type: ReactionType) =>
+	request(`/events/${eventId}/reactions`, { method: 'POST', json: { type } });
 
-	if (!res.ok) {
-		const text = await res.text();
-		const err = text ? JSON.parse(text) : {};
-		throw new Error(err.error ?? '서버 오류');
-	}
-};
-
-export const removeTaskReaction = async (taskId: string, type: ReactionType) => {
-	const res = await fetch(`/api/v1/tasks/${taskId}/reactions`, {
-		method: 'DELETE',
-		headers: {
-			'Content-Type': 'application/json'
-		},
-		body: JSON.stringify({
-			type
-		} satisfies ToggleReactionBody)
-	});
-
-	if (!res.ok) {
-		const text = await res.text();
-		const err = text ? JSON.parse(text) : {};
-		throw new Error(err.error ?? '서버 오류');
-	}
-};
+export const removeEventReaction = (eventId: string, type: ReactionType) =>
+	request(`/events/${eventId}/reactions`, { method: 'DELETE', json: { type } });

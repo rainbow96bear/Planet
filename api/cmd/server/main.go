@@ -44,10 +44,15 @@ func main() {
 	}
 	slog.Info("database connected")
 
+	if err := database.RenameTasksToEvents(db); err != nil {
+		slog.Error("failed to rename tasks to events", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto migrate
 	if err := db.AutoMigrate(
 		&model.User{},
-		&model.Task{},
+		&model.Event{},
 		&model.Orbit{},
 		&model.Feed{},
 		&model.Notification{},
@@ -75,7 +80,7 @@ func main() {
 	slog.Info("file storage initialized", "backend", "local", "upload_dir", uploadDir)
 
 	userRepo := repository.NewUserRepository(db)
-	taskRepo := repository.NewTaskRepository(db)
+	eventRepo := repository.NewEventRepository(db)
 	orbitRepo := repository.NewOrbitRepository(db)
 	feedRepo := repository.NewFeedRepository(db)
 	notificationRepo := repository.NewNotificationRepository(db)
@@ -84,16 +89,16 @@ func main() {
 	oauthVerifier := oauth.NewVerifier(oauth.Credentials(cfg.Kakao), oauth.Credentials(cfg.Naver))
 
 	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier)
-	taskSvc := service.NewTaskService(db, taskRepo, feedRepo, reactionRepo)
-	userSvc := service.NewUserService(db, userRepo, orbitRepo, taskRepo, feedRepo, notificationRepo, fileStorage)
+	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo)
+	userSvc := service.NewUserService(db, userRepo, orbitRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
 	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
 	feedSvc := service.NewFeedService(db, feedRepo)
 	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo)
-	reactionSvc := service.NewReactionService(db, reactionRepo, taskRepo, notificationRepo)
+	reactionSvc := service.NewReactionService(db, reactionRepo, eventRepo, notificationRepo)
 
 	authHandler := handler.NewAuthHandler(authSvc)
-	taskHandler := handler.NewTaskHandler(taskSvc)
+	eventHandler := handler.NewEventHandler(eventSvc)
 	userHandler := handler.NewUserHandler(userSvc)
 	orbitHandler := handler.NewOrbitHandler(orbitSvc)
 	searchHandler := handler.NewSearchHandler(searchSvc)
@@ -123,7 +128,7 @@ func main() {
 	handler.RegisterRoutes(
 		r,
 		authHandler,
-		taskHandler,
+		eventHandler,
 		userHandler,
 		orbitHandler,
 		searchHandler,

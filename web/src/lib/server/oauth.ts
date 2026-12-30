@@ -1,15 +1,36 @@
-import { GO_API_URL } from '$env/static/private';
-import { json, redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
+import {
+	GO_API_URL,
+	KAKAO_REDIRECT_URI,
+	KAKAO_REST_API_KEY,
+	NAVER_CLIENT_ID,
+	NAVER_REDIRECT_URI
+} from '$env/static/private';
+import { redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
+import { setSessionCookies } from './fetchWithRefresh';
 
-type Provider = 'kakao' | 'naver';
+export type Provider = 'kakao' | 'naver';
+
+const PROVIDERS: Record<Provider, { url: string; clientId: string; redirectUri: string }> = {
+	kakao: {
+		url: 'https://kauth.kakao.com/oauth/authorize',
+		clientId: KAKAO_REST_API_KEY,
+		redirectUri: KAKAO_REDIRECT_URI
+	},
+	naver: {
+		url: 'https://nid.naver.com/oauth2.0/authorize',
+		clientId: NAVER_CLIENT_ID,
+		redirectUri: NAVER_REDIRECT_URI
+	}
+};
 
 const TEN_MINUTES = 60 * 10;
 
 const stateCookie = (provider: Provider) => `oauth_state_${provider}`;
 
-// 로그인을 시작한 브라우저와 콜백을 받은 브라우저가 같은지 확인하기 위한 일회용 값.
+// state는 로그인을 시작한 브라우저와 콜백을 받은 브라우저가 같은지 확인하는 일회용 값이다.
 // 제공자 사이트에서 돌아오는 이동에도 쿠키가 실려야 하므로 sameSite는 lax여야 한다.
-export function createOAuthState(cookies: Cookies, provider: Provider): string {
+export function authorizeUrl(cookies: Cookies, provider: Provider): string {
+	const { url, clientId, redirectUri } = PROVIDERS[provider];
 	const state = crypto.randomUUID();
 	cookies.set(stateCookie(provider), state, {
 		httpOnly: true,
@@ -17,23 +38,27 @@ export function createOAuthState(cookies: Cookies, provider: Provider): string {
 		path: '/',
 		maxAge: TEN_MINUTES
 	});
-	return state;
+	const params = new URLSearchParams({
+		response_type: 'code',
+		client_id: clientId,
+		redirect_uri: redirectUri,
+		state
+	});
+	return `${url}?${params}`;
 }
 
 export async function handleOAuthCallback(
 	{ url, fetch, cookies }: Pick<RequestEvent, 'url' | 'fetch' | 'cookies'>,
 	provider: Provider
-): Promise<Response> {
+): Promise<never> {
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
 	const savedState = cookies.get(stateCookie(provider));
 	cookies.delete(stateCookie(provider), { path: '/' });
 
-	if (!state || !savedState || state !== savedState) {
-		return json({ error: '잘못된 요청입니다. 다시 로그인해 주세요.' }, { status: 400 });
-	}
-	if (!code) {
-		return json({ error: 'code가 없습니다' }, { status: 400 });
+	// 사용자가 직접 취소했거나, 이 브라우저에서 시작하지 않은 요청
+	if (!code || !state || !savedState || state !== savedState) {
+		redirect(302, '/login?error=oauth');
 	}
 
 	// code 검증과 사용자 ID 조회는 Go 백엔드가 제공자에게 직접 한다.
@@ -41,32 +66,20 @@ export async function handleOAuthCallback(
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ provider, code, state })
-	});
-	if (!res.ok) {
-		return json({ error: '로그인 처리에 실패했습니다' }, { status: 502 });
-	}
+	}).catch(() => null);
+	if (!res?.ok) redirect(302, '/login?error=oauth');
 	const data = await res.json();
 
-	// 신규 사용자 → 회원가입 페이지로
+	// 신규 사용자 → 첫 프로필 설정으로
 	if (data.is_new_user) {
 		cookies.set('temp_token', data.temp_token, {
 			httpOnly: true,
 			path: '/',
 			maxAge: TEN_MINUTES // Go 백엔드 GenerateTempToken 만료 시간과 일치
 		});
-		redirect(302, '/signup/oauth');
+		redirect(302, '/welcome');
 	}
 
-	// 기존 사용자 → 메인으로
-	cookies.set('access_token', data.access_token, {
-		httpOnly: true,
-		path: '/',
-		maxAge: 60 * 60 // Go 백엔드 GenerateAccessToken 만료 시간과 일치
-	});
-	cookies.set('refresh_token', data.refresh_token, {
-		httpOnly: true,
-		path: '/',
-		maxAge: 60 * 60 * 24 * 7 // Go 백엔드 GenerateRefreshToken 만료 시간과 일치
-	});
+	setSessionCookies(cookies, data);
 	redirect(302, '/');
 }

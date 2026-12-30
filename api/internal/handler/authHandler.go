@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"errors"
 	"planet/internal/dto"
 	"planet/internal/pkg"
 	"planet/internal/service"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -43,7 +45,7 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 		pkg.Fail(c, 400, "username은 4~20자여야 합니다")
 		return
 	}
-	if len(req.Nickname) < 2 || len(req.Nickname) > 20 {
+	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
 		pkg.Fail(c, 400, "nickname은 2~20자여야 합니다")
 		return
 	}
@@ -61,7 +63,7 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 
 	user, err := h.authSvc.CreateUser(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		failSignup(c, err)
 		return
 	}
 
@@ -84,7 +86,7 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 		pkg.Fail(c, 400, "username은 4~20자여야 합니다")
 		return
 	}
-	if len(req.Nickname) < 2 || len(req.Nickname) > 20 {
+	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
 		pkg.Fail(c, 400, "nickname은 2~20자여야 합니다")
 		return
 	}
@@ -105,11 +107,22 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 
 	user, err := h.authSvc.CreateOAuthUser(&req)
 	if err != nil {
-		pkg.Fail(c, 401, err.Error())
+		failSignup(c, err)
 		return
 	}
 
 	pkg.Success(c, 201, user)
+}
+
+func failSignup(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrInvalidTempToken):
+		pkg.Fail(c, 401, err.Error())
+	case errors.Is(err, service.ErrNameTaken):
+		pkg.Fail(c, 409, err.Error())
+	default:
+		pkg.Fail(c, 500, "가입하지 못했습니다")
+	}
 }
 
 func (h *authHandler) CheckUsername(c *gin.Context) {

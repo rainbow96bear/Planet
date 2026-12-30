@@ -1,6 +1,7 @@
+import { loadCalendar } from '$lib/server/calendar';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { user, feed, exploreFeed } = await parent();
-	return { user, feed, exploreFeed };
+export const load: PageServerLoad = async ({ parent, cookies, fetch }) => {
+	const { user } = await parent();
+	return { calendar: user && (await loadCalendar(user.id, true, cookies, fetch)) };
 };

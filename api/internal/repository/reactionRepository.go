@@ -9,8 +9,8 @@ import (
 
 type ReactionRepository interface {
 	Upsert(tx *gorm.DB, reaction *model.Reaction) error
-	Delete(tx *gorm.DB, taskID, userID string, reactionType model.ReactionType) error
-	DeleteByTaskID(tx *gorm.DB, taskID string) error
+	Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error
+	DeleteByEventID(tx *gorm.DB, eventID string) error
 }
 
 type reactionRepository struct {
@@ -34,14 +34,14 @@ func (r *reactionRepository) Upsert(tx *gorm.DB, reaction *model.Reaction) error
 		Create(reaction).Error
 }
 
-func (r *reactionRepository) Delete(tx *gorm.DB, taskID, userID string, reactionType model.ReactionType) error {
+func (r *reactionRepository) Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error {
 	return r.getDB(tx).
-		Where("task_id = ? AND user_id = ? AND type = ?", taskID, userID, reactionType).
+		Where("event_id = ? AND user_id = ? AND type = ?", eventID, userID, reactionType).
 		Delete(&model.Reaction{}).Error
 }
 
-func (r *reactionRepository) DeleteByTaskID(tx *gorm.DB, taskID string) error {
+func (r *reactionRepository) DeleteByEventID(tx *gorm.DB, eventID string) error {
 	return r.getDB(tx).
-		Where("task_id = ?", taskID).
+		Where("event_id = ?", eventID).
 		Delete(&model.Reaction{}).Error
 }

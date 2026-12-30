@@ -9,8 +9,8 @@ import (
 
 type FeedRepository interface {
 	Create(tx *gorm.DB, feed *model.Feed) error
-	DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, feedType model.FeedType) error
-	DeleteByTaskID(tx *gorm.DB, taskID string) error
+	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error
+	DeleteByEventID(tx *gorm.DB, eventID string) error
 	FindFeed(userID string, limit int) ([]*dto.GetFeedResponse, error)
 	FindExploreFeed(userID string, limit int) ([]*dto.GetFeedResponse, error)
 }
@@ -34,31 +34,34 @@ func (r *feedRepository) Create(tx *gorm.DB, feed *model.Feed) error {
 	return r.getDB(tx).Create(feed).Error
 }
 
-func (r *feedRepository) DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, feedType model.FeedType) error {
+func (r *feedRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error {
 	return r.getDB(tx).
-		Where("actor_id = ? AND task_id = ? AND type = ?", actorID, taskID, feedType).
+		Where("actor_id = ? AND event_id = ? AND type = ?", actorID, eventID, feedType).
 		Delete(&model.Feed{}).Error
 }
 
-func (r *feedRepository) DeleteByTaskID(tx *gorm.DB, taskID string) error {
+func (r *feedRepository) DeleteByEventID(tx *gorm.DB, eventID string) error {
 	return r.getDB(tx).
-		Where("task_id = ?", taskID).
+		Where("event_id = ?", eventID).
 		Delete(&model.Feed{}).Error
 }
 
 func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedResponse, error) {
 	var result []*dto.GetFeedResponse
 
-	visible, viewer := visibleTo("t", userID)
+	visible, viewer := visibleTo("e", userID)
 	err := r.db.
 		Table("feeds f").
 		Select(`
 			f.id                                                AS feed_id,
 			f.actor_id,
+			u.username                                          AS actor_username,
 			u.nickname                                          AS actor_nickname,
+			u.profile_image                                     AS actor_profile_image,
 			f.type,
-			f.task_id,
-			t.title                                             AS task_title,
+			f.event_id,
+			e.title                                             AS event_title,
+			e.start_at                                          AS event_start_at,
 			COUNT(r.id) FILTER (WHERE r.type = 'like')          AS like_count,
 			COUNT(r.id) FILTER (WHERE r.type = 'cheer')         AS cheer_count,
 			BOOL_OR(r.type = 'like'  AND r.user_id = ?)         AS is_liked,
@@ -66,15 +69,15 @@ func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedRespo
 			f.created_at
 		`, userID, userID).
 		Joins("JOIN users u ON u.id = f.actor_id AND u.deleted_at IS NULL").
-		Joins("JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL").
-		Joins("LEFT JOIN reactions r ON r.task_id = f.task_id").
+		Joins("JOIN events e ON e.id = f.event_id AND e.deleted_at IS NULL").
+		Joins("LEFT JOIN reactions r ON r.event_id = f.event_id").
 		Where("f.actor_id IN (?)",
 			r.db.Table("orbits").
 				Select("orbited_id").
 				Where("orbiter_id = ? AND status = ?", userID, model.OrbitStatusAccepted),
 		).
 		Where(visible, viewer).
-		Group("f.id, f.actor_id, u.nickname, f.type, f.task_id, t.title, f.created_at").
+		Group("f.id, f.actor_id, u.username, u.nickname, u.profile_image, f.type, f.event_id, e.title, e.start_at, f.created_at").
 		Order("f.created_at DESC").
 		Limit(limit).
 		Scan(&result).Error
@@ -92,10 +95,13 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 		Select(`
 			f.id                                                AS feed_id,
 			f.actor_id,
+			u.username                                          AS actor_username,
 			u.nickname                                          AS actor_nickname,
+			u.profile_image                                     AS actor_profile_image,
 			f.type,
-			f.task_id,
-			t.title                                             AS task_title,
+			f.event_id,
+			e.title                                             AS event_title,
+			e.start_at                                          AS event_start_at,
 			COUNT(r.id) FILTER (WHERE r.type = 'like')          AS like_count,
 			COUNT(r.id) FILTER (WHERE r.type = 'cheer')         AS cheer_count,
 			COALESCE(BOOL_OR(r.type = 'like'  AND r.user_id = ?), false) AS is_liked,
@@ -103,10 +109,10 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 			f.created_at
 		`, viewerID, viewerID).
 		Joins("JOIN users u ON u.id = f.actor_id AND u.deleted_at IS NULL").
-		Joins("JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL").
-		Joins("LEFT JOIN reactions r ON r.task_id = f.task_id").
-		Where("t.visibility = ?", model.VisibilityPublic).
-		Group("f.id, f.actor_id, u.nickname, f.type, f.task_id, t.title, f.created_at").
+		Joins("JOIN events e ON e.id = f.event_id AND e.deleted_at IS NULL").
+		Joins("LEFT JOIN reactions r ON r.event_id = f.event_id").
+		Where("e.visibility = ?", model.VisibilityPublic).
+		Group("f.id, f.actor_id, u.username, u.nickname, u.profile_image, f.type, f.event_id, e.title, e.start_at, f.created_at").
 		Order("f.created_at DESC").
 		Limit(limit).
 		Scan(&result).Error

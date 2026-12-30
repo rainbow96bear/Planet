@@ -1,18 +1,19 @@
-import { GO_API_URL } from '$env/static/private';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
+import type { SearchedUser } from '$lib/types/user';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch, cookies, url }) => {
-	const q = url.searchParams.get('q') ?? '';
-
-	if (!q.trim()) return { users: [], q };
+	const q = url.searchParams.get('q')?.trim() ?? '';
+	if (!q) return { q, users: [] };
 
 	const res = await fetchWithRefresh(
-		`${GO_API_URL}/api/v1/search/users?q=${encodeURIComponent(q)}`,
+		`/search/users?q=${encodeURIComponent(q)}`,
 		{ method: 'GET' },
 		cookies,
 		fetch
-	);
-	const data = await res.json();
-	return { users: data ?? [], q };
+	).catch(() => null);
+
+	// null은 검색하지 못한 것, 빈 배열은 결과가 없는 것이다.
+	const users: SearchedUser[] | null = res?.ok ? ((await res.json()) ?? []) : null;
+	return { q, users };
 };

@@ -1,72 +1,34 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import logo from '$lib/assets/planet.png';
-	import './page.css';
+	import LoginButtons from '$lib/components/LoginButtons.svelte';
+	import type { PageData } from './$types';
 
-	let loading = $state(false);
-	let error = $state('');
-
-	function handleKakaoLogin() {
-		loading = true;
-		window.location.href = '/api/v1/auth/login/oauth/kakao';
-	}
-
-	function handleNaverLogin() {
-		loading = true;
-		window.location.href = '/api/v1/auth/login/oauth/naver';
-	}
+	let { data }: { data: PageData } = $props();
 </script>
 
-<div class="login-container">
-	<div class="login-card">
-		<a href={resolve('/')} class="login-logo">
-			<img src={logo} alt="Planet" height="28" />
-			Planet
-		</a>
-		<div class="login-tagline">우주처럼 넓은 이야기를 나눠요</div>
+<svelte:head><title>로그인 · Planet</title></svelte:head>
 
-		<h1 class="login-title">로그인</h1>
+<div class="card">
+	<h1 class="page-title">로그인</h1>
+	<p class="hint">일정을 기록하고, 보여주고 싶은 사람에게만 공유하세요.</p>
 
-		{#if error}
-			<p class="error-msg">{error}</p>
-		{/if}
+	{#if data.joined}
+		<p class="alert success" role="status">가입을 마쳤습니다. 한 번 더 로그인해 주세요.</p>
+	{:else if data.failed}
+		<p class="alert" role="alert">로그인하지 못했습니다. 다시 시도해 주세요.</p>
+	{/if}
 
-		<!-- 
-		<form onsubmit={handleSubmit}>
-		<div class="field">
-			<label for="username">아이디</label>
-			<input
-			id="username"
-			type="text"
-			bind:value={username}
-			placeholder="영문과 숫자만 사용 가능, 최소 4자리"
-			/>
-		</div>
-
-		<div class="field">
-			<label for="password">비밀번호</label>
-			<input
-			id="password"
-			type="password"
-			bind:value={password}
-			placeholder="최소 8자리"
-			/>
-		</div>
-
-		<button class="btn-primary" type="submit" disabled={loading}>
-			{loading ? '로그인 중...' : '로그인'}
-		</button>
-		</form>
-
-		<div class="divider"><span>또는</span></div>
-		-->
-
-		<button class="btn-kakao" onclick={handleKakaoLogin} disabled={loading}>
-			카카오로 로그인
-		</button>
-
-		<button class="btn-naver" onclick={handleNaverLogin} disabled={loading}>
-			네이버로 로그인
-		</button>
-	</div>
+	<LoginButtons />
+	<p class="hint">처음이라면 로그인한 뒤 프로필을 만듭니다.</p>
 </div>
+
+<style>
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		padding: var(--space-xl);
+	}
+	.page-title + .hint {
+		margin-top: calc(var(--space-sm) * -1);
+	}
+</style>

@@ -1,0 +1,230 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { createEvent, updateEvent } from '$lib/api/event';
+	import type { CalendarEvent, Visibility } from '$lib/types/event';
+	import { toDateInput } from '$lib/utils/date';
+	import { isAllDay, toScheduleRange } from '$lib/utils/schedule';
+	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
+	import Modal from './Modal.svelte';
+
+	let {
+		date: initialDate,
+		event,
+		onClose,
+		onSaved,
+		onDelete
+	}: {
+		// 새 일정의 기본 날짜
+		date: Date;
+		// 있으면 수정, 없으면 등록
+		event?: CalendarEvent;
+		onClose: () => void;
+		onSaved: (event: CalendarEvent) => void;
+		onDelete: (event: CalendarEvent) => Promise<void>;
+	} = $props();
+
+	const hhmm = (iso: string) => new Date(iso).toTimeString().slice(0, 5);
+
+	// 열릴 때의 값으로 한 번만 채운다.
+	const original = untrack(() => event);
+	const wasAllDay = original ? isAllDay(original.start_at, original.end_at) : true;
+
+	let title = $state(original?.title ?? '');
+	let date = $state(
+		toDateInput(original ? new Date(original.start_at) : untrack(() => initialDate))
+	);
+	let allDay = $state(wasAllDay);
+	let start = $state(original && !wasAllDay ? hhmm(original.start_at) : '09:00');
+	let end = $state(original && !wasAllDay ? hhmm(original.end_at) : '10:00');
+	let visibility = $state<Visibility>(original?.visibility ?? 'private');
+
+	let busy = $state<'save' | 'delete' | null>(null);
+	let error = $state('');
+
+	const visibilityHelp = $derived(
+		visibility === 'orbiters' && page.data.user?.orbit_approval === false
+			? 'Orbit 승인을 꺼 두어, 누구나 나를 Orbit하면 볼 수 있습니다.'
+			: VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
+	);
+
+	async function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		if (busy) return;
+		if (!title.trim()) {
+			error = '일정 이름을 입력해 주세요.';
+			return;
+		}
+		if (!date) {
+			error = '날짜를 선택해 주세요.';
+			return;
+		}
+		if (!allDay && start >= end) {
+			error = '종료 시간은 시작 시간보다 늦어야 합니다.';
+			return;
+		}
+
+		busy = 'save';
+		error = '';
+		try {
+			const [year, month, day] = date.split('-').map(Number);
+			const body = {
+				title: title.trim(),
+				description: original?.description,
+				...toScheduleRange(year, month, day, allDay ? null : { start, end }),
+				visibility
+			};
+			onSaved(await (original ? updateEvent(original.id, body) : createEvent(body)));
+		} catch {
+			error = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+			busy = null;
+		}
+	}
+
+	async function handleDelete() {
+		if (busy || !original || !confirm(`'${original.title}' 일정을 삭제할까요?`)) return;
+		busy = 'delete';
+		error = '';
+		try {
+			await onDelete(original);
+		} catch {
+			error = '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+			busy = null;
+		}
+	}
+
+	function focusOnOpen(input: HTMLInputElement) {
+		if (!original) input.focus();
+	}
+</script>
+
+<Modal title={original ? '일정 수정' : '일정 추가'} {onClose}>
+	<form class="form" onsubmit={handleSubmit} oninput={() => (error = '')} novalidate>
+		<label class="field">
+			<span class="field-label">일정 이름</span>
+			<input
+				class="input"
+				bind:value={title}
+				use:focusOnOpen
+				maxlength={100}
+				placeholder="예: 저녁 약속"
+				autocomplete="off"
+			/>
+		</label>
+
+		<label class="field">
+			<span class="field-label">날짜</span>
+			<input class="input" type="date" bind:value={date} />
+		</label>
+
+		<div class="time">
+			<label class="switch-row">
+				<span class="field-label">하루 종일</span>
+				<input class="switch" type="checkbox" role="switch" bind:checked={allDay} />
+			</label>
+			{#if !allDay}
+				<div class="range">
+					<label class="field">
+						<span class="hint">시작</span>
+						<input class="input" type="time" bind:value={start} />
+					</label>
+					<label class="field">
+						<span class="hint">종료</span>
+						<input class="input" type="time" bind:value={end} />
+					</label>
+				</div>
+			{/if}
+		</div>
+
+		<fieldset class="field">
+			<legend class="field-label">공개 범위</legend>
+			<div class="options">
+				{#each VISIBILITY_OPTIONS as option (option.value)}
+					<label>
+						<input
+							type="radio"
+							name="visibility"
+							value={option.value}
+							bind:group={visibility}
+							aria-describedby="visibility-help"
+						/>
+						<span>{option.label}</span>
+					</label>
+				{/each}
+			</div>
+			<p id="visibility-help" class="hint">{visibilityHelp}</p>
+		</fieldset>
+
+		{#if error}<p class="alert" role="alert">{error}</p>{/if}
+
+		<div class="actions">
+			{#if original}
+				<button type="button" class="btn danger" onclick={handleDelete} disabled={busy !== null}
+					>삭제</button
+				>
+			{/if}
+			<button class="btn primary block" disabled={busy !== null}>
+				{#if busy === 'save'}<span class="spinner"></span>{/if}
+				{original ? '저장' : '추가'}
+			</button>
+		</div>
+	</form>
+</Modal>
+
+<style>
+	.range {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-sm);
+		margin-top: var(--space-2xs);
+	}
+	legend {
+		margin-bottom: 6px;
+	}
+	.options {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-xs);
+	}
+	.options label {
+		position: relative;
+	}
+	.options input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.options span {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--tap);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-md);
+		color: var(--text-secondary);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.options input:checked + span {
+		background: rgba(var(--planet-primary-rgb), 0.14);
+		border-color: var(--planet-primary-text);
+		color: var(--text-primary);
+	}
+	.options input:focus-visible + span {
+		outline: 2px solid var(--planet-primary-text);
+		outline-offset: 2px;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+	}
+	.actions .block {
+		flex: 1;
+		width: auto;
+	}
+</style>

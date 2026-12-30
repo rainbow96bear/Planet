@@ -35,16 +35,16 @@ func TestVisibility(t *testing.T) {
 	orbit("requester", "owner", model.OrbitStatusPending) // 아직 수락되지 않음
 	orbit("owner", "followed", model.OrbitStatusAccepted) // 방향이 반대라 권한이 없음
 
-	taskIDs := map[string]string{}
+	eventIDs := map[string]string{}
 	start := time.Date(2027, 1, 10, 9, 0, 0, 0, kst)
 	for _, v := range []model.Visibility{model.VisibilityPrivate, model.VisibilityOrbiters, model.VisibilityPublic} {
-		task := &model.Task{UserID: ids["owner"], Title: string(v), StartAt: start, EndAt: start.Add(time.Hour), Visibility: v}
-		create(task)
-		create(&model.Feed{ActorID: ids["owner"], TaskID: task.ID, Type: model.TaskCreated})
-		taskIDs[string(v)] = task.ID
+		event := &model.Event{UserID: ids["owner"], Title: string(v), StartAt: start, EndAt: start.Add(time.Hour), Visibility: v}
+		create(event)
+		create(&model.Feed{ActorID: ids["owner"], EventID: event.ID, Type: model.EventCreated})
+		eventIDs[string(v)] = event.ID
 	}
 
-	tasks, feeds := NewTaskRepository(db), NewFeedRepository(db)
+	events, feeds := NewEventRepository(db), NewFeedRepository(db)
 	all, shared, public := []string{"orbiters", "private", "public"}, []string{"orbiters", "public"}, []string{"public"}
 
 	check := func(t *testing.T, where string, got []string, err error, want []string) {
@@ -59,7 +59,7 @@ func TestVisibility(t *testing.T) {
 	}
 	feedTitles := func(list []*dto.GetFeedResponse) (titles []string) {
 		for _, f := range list {
-			titles = append(titles, *f.TaskTitle)
+			titles = append(titles, *f.EventTitle)
 		}
 		return titles
 	}
@@ -80,19 +80,19 @@ func TestVisibility(t *testing.T) {
 		t.Run(tt.viewer, func(t *testing.T) {
 			viewer := ids[tt.viewer]
 
-			month, err := tasks.GetTasksByMonth(ids["owner"], 2027, 1, viewer)
+			month, err := events.GetEventsByMonth(ids["owner"], 2027, 1, viewer)
 			var titles []string
-			for _, task := range month {
-				titles = append(titles, task.Title)
+			for _, event := range month {
+				titles = append(titles, event.Title)
 			}
 			check(t, "profile", titles, err, tt.profile)
 
-			for title, id := range taskIDs {
-				_, err := tasks.GetVisibleTask(id, viewer)
+			for title, id := range eventIDs {
+				_, err := events.GetVisibleEvent(id, viewer)
 				if visible := slices.Contains(tt.profile, title); visible != (err == nil) {
-					t.Errorf("GetVisibleTask(%s) err = %v, want visible = %v", title, err, visible)
+					t.Errorf("GetVisibleEvent(%s) err = %v, want visible = %v", title, err, visible)
 				} else if !visible && !errors.Is(err, gorm.ErrRecordNotFound) {
-					t.Errorf("GetVisibleTask(%s) err = %v, want ErrRecordNotFound", title, err)
+					t.Errorf("GetVisibleEvent(%s) err = %v, want ErrRecordNotFound", title, err)
 				}
 			}
 
@@ -102,9 +102,9 @@ func TestVisibility(t *testing.T) {
 			if viewer == "" {
 				return // 아래 두 조회는 로그인해야 호출할 수 있다
 			}
-			schedules, err := tasks.GetOrbitSchedulesByMonth(viewer, 2027, 1)
+			events, err := events.GetOrbitEventsByMonth(viewer, 2027, 1)
 			titles = nil
-			for _, s := range schedules {
+			for _, s := range events {
 				titles = append(titles, s.Title)
 			}
 			check(t, "orbit calendar", titles, err, tt.orbit)
@@ -118,18 +118,18 @@ func TestVisibility(t *testing.T) {
 		if err := NewOrbitRepository(db).Delete(nil, ids["orbiter"], ids["owner"]); err != nil {
 			t.Fatal(err)
 		}
-		month, err := tasks.GetTasksByMonth(ids["owner"], 2027, 1, ids["orbiter"])
+		month, err := events.GetEventsByMonth(ids["owner"], 2027, 1, ids["orbiter"])
 		var titles []string
-		for _, task := range month {
-			titles = append(titles, task.Title)
+		for _, event := range month {
+			titles = append(titles, event.Title)
 		}
 		check(t, "profile", titles, err, public)
 	})
 
 	t.Run("공개 범위를 지정하지 않으면 나만 보기", func(t *testing.T) {
-		task := &model.Task{UserID: ids["owner"], Title: "default", StartAt: start, EndAt: start}
-		create(task)
-		saved, err := tasks.GetTaskByID(task.ID)
+		event := &model.Event{UserID: ids["owner"], Title: "default", StartAt: start, EndAt: start}
+		create(event)
+		saved, err := events.GetEventByID(event.ID)
 		if err != nil || saved.Visibility != model.VisibilityPrivate {
 			t.Fatalf("visibility = %q, err = %v", saved.Visibility, err)
 		}

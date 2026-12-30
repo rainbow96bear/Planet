@@ -1,6 +1,5 @@
-// Task/OrbitSchedule의 시작·종료 시각을 "하루 중 분(minute)" 단위로 계산하는 공용 유틸.
-// MonthCalendar(미니 타임트랙), DayView(Orbit 타임라인), +page.svelte(Orbit 상세 모달
-// 겹침 계산) 여러 곳에서 같은 기준으로 시간을 다뤄야 해서 한 곳에 모아둔다.
+// CalendarEvent/OrbitEvent의 시작·종료 시각을 "하루 중 분(minute)" 단위로 계산하는 공용 유틸.
+// 여러 화면에서 같은 기준으로 시간을 다루도록 한곳에 모아 둔다.
 
 export const DAY_MINUTES = 24 * 60;
 
@@ -49,4 +48,18 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 export function yearMonthInKst(date: Date): { year: number; month: number } {
 	const shifted = new Date(date.getTime() + KST_OFFSET_MS);
 	return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
+}
+
+function clock(iso: string): string {
+	const d = new Date(iso);
+	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function isAllDay(startIso: string, endIso: string): boolean {
+	return clock(startIso) === '00:00' && clock(endIso) === '23:59';
+}
+
+// 예: 종일, 09:00–10:30
+export function formatTimeRange(startIso: string, endIso: string): string {
+	return isAllDay(startIso, endIso) ? '종일' : `${clock(startIso)}–${clock(endIso)}`;
 }

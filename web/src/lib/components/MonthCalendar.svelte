@@ -1,307 +1,203 @@
 <script lang="ts">
-	import type { Task, OrbitSchedule } from '$lib/types/task';
+	import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
+	import { formatDay, isSameDay } from '$lib/utils/date';
 
 	let {
 		year,
 		month,
-		loading,
-		isOwner,
-		myLayerOn,
-		orbitLayerOn,
-		getTasksForDay,
-		getOrbitSchedulesForDay,
-		onPrevMonth,
-		onNextMonth,
-		onDayClick,
-		onAddClick
+		selected,
+		busy,
+		eventsOn,
+		orbitEventsOn,
+		onSelect
 	}: {
 		year: number;
 		month: number;
-		loading: boolean;
-		isOwner: boolean;
-		myLayerOn: boolean;
-		orbitLayerOn: boolean;
-		getTasksForDay: (day: number) => Task[];
-		getOrbitSchedulesForDay: (day: number) => OrbitSchedule[];
-		onPrevMonth: () => void;
-		onNextMonth: () => void;
-		onDayClick: (day: number) => void;
-		onAddClick: (day: number, e: MouseEvent) => void;
+		selected: Date;
+		busy: boolean;
+		eventsOn: (d: Date) => CalendarEvent[];
+		orbitEventsOn: (d: Date) => OrbitEvent[];
+		onSelect: (d: Date) => void;
 	} = $props();
 
-	const MAX_VISIBLE_TASKS = 2;
+	const MAX_TITLES = 2;
+	const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-	const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-	function getCalendarDays(y: number, m: number) {
-		const firstDay = new Date(y, m - 1, 1).getDay();
-		const lastDate = new Date(y, m, 0).getDate();
-		const days: (number | null)[] = [];
-		for (let i = 0; i < firstDay; i++) days.push(null);
-		for (let i = 1; i <= lastDate; i++) days.push(i);
-		return days;
-	}
-
-	function getTodayDay(y: number, m: number) {
-		const now = new Date();
-		if (now.getFullYear() === y && now.getMonth() + 1 === m) {
-			return now.getDate();
-		}
-		return null;
-	}
-
-	function handleCellKeydown(e: KeyboardEvent, day: number) {
-		if (e.key === 'Enter' || e.key === ' ') {
-			e.preventDefault();
-			onDayClick(day);
-		}
-	}
+	const blanks = $derived(new Date(year, month - 1, 1).getDay());
+	const days = $derived(
+		Array.from(
+			{ length: new Date(year, month, 0).getDate() },
+			(_, i) => new Date(year, month - 1, i + 1)
+		)
+	);
+	const today = new Date();
 </script>
 
-<div class="calendar-nav">
-	<button class="nav-btn" onclick={onPrevMonth} disabled={loading}>◀</button>
-	<span class="calendar-title">{year}년 {month}월</span>
-	<button class="nav-btn" onclick={onNextMonth} disabled={loading}>▶</button>
+<div class="weekdays" aria-hidden="true">
+	{#each WEEKDAYS as w, i (w)}<span class:sun={i === 0} class:sat={i === 6}>{w}</span>{/each}
 </div>
 
-{#if loading}
-	<div class="calendar-loading">불러오는 중...</div>
-{:else}
-	<div class="calendar-grid">
-		{#each DAYS as day (day)}
-			<div class="calendar-day-header">{day}</div>
-		{/each}
-
-		{#each getCalendarDays(year, month) as day, i (i)}
-			{@const isToday = day === getTodayDay(year, month)}
-			{#if day === null}
-				<div class="calendar-cell empty" aria-hidden="true"></div>
-			{:else}
-				{@const dayTasks = getTasksForDay(day)}
-				<div
-					class="calendar-cell {isToday ? 'today' : ''}"
-					role="button"
-					tabindex="0"
-					onclick={() => onDayClick(day)}
-					onkeydown={(e) => handleCellKeydown(e, day)}
-				>
-					<div class="cell-top">
-						<span
-							class="day-number {i % 7 === 0 ? 'sunday' : i % 7 === 6 ? 'saturday' : ''} {isToday
-								? 'today-number'
-								: ''}"
-						>
-							{day}
-						</span>
-						{#if isOwner}
-							<button
-								class="add-task-btn"
-								onclick={(e) => onAddClick(day, e)}
-								title="할 일 추가"
-								aria-label="할 일 추가">+</button
-							>
-						{/if}
-					</div>
-
-					<!-- My Schedule: 내 일정이 우선이라 공간이 허락하는 만큼 제목을 그대로 보여준다 -->
-					{#if myLayerOn && dayTasks.length > 0}
-						<div class="my-list">
-							{#each dayTasks.slice(0, MAX_VISIBLE_TASKS) as task (task.id)}
-								<span class="my-chip {task.is_completed ? 'completed' : ''}">{task.title}</span>
-							{/each}
-							{#if dayTasks.length > MAX_VISIBLE_TASKS}
-								<span class="my-more">+{dayTasks.length - MAX_VISIBLE_TASKS}</span>
-							{/if}
-						</div>
-					{/if}
-
-					{#if orbitLayerOn && getOrbitSchedulesForDay(day).length > 0}
-						<span class="orbit-strip"></span>
-					{/if}
-				</div>
-			{/if}
-		{/each}
-	</div>
-{/if}
+<div class="grid" class:busy aria-busy={busy}>
+	{#each days as d, i (d.getTime())}
+		{@const mine = eventsOn(d)}
+		{@const orbit = orbitEventsOn(d)}
+		<button
+			class="cell"
+			class:selected={isSameDay(d, selected)}
+			class:today={isSameDay(d, today)}
+			style:grid-column-start={i === 0 ? blanks + 1 : undefined}
+			onclick={() => onSelect(d)}
+			aria-pressed={isSameDay(d, selected)}
+			aria-label="{formatDay(d)}, 일정 {mine.length}개{orbit.length
+				? `, Orbit 일정 ${orbit.length}개`
+				: ''}"
+		>
+			<span class="num" class:sun={d.getDay() === 0} class:sat={d.getDay() === 6}
+				>{d.getDate()}</span
+			>
+			<span class="titles">
+				{#each mine.slice(0, MAX_TITLES) as event (event.id)}
+					<span class="title" class:done={event.is_completed}>{event.title}</span>
+				{/each}
+				{#if mine.length > MAX_TITLES}<span class="more">+{mine.length - MAX_TITLES}</span>{/if}
+			</span>
+			<span class="dots">
+				{#each mine.slice(0, 3) as event (event.id)}<i class="mine"></i>{/each}
+				{#if orbit.length > 0}<i class="orbit"></i>{/if}
+			</span>
+		</button>
+	{/each}
+</div>
 
 <style>
-	.calendar-nav {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: var(--space-2xl);
-	}
-	.calendar-title {
-		font-size: 1.05rem;
-		font-weight: 600;
-		color: var(--text-primary);
-	}
-	.nav-btn {
-		width: 36px;
-		height: 36px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition:
-			background var(--transition-fast),
-			color var(--transition-fast),
-			border-color var(--transition-fast);
-	}
-	.nav-btn:hover:not(:disabled) {
-		background: var(--surface-alt);
-		color: var(--planet-primary);
-	}
-	.nav-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.calendar-loading {
-		padding: var(--space-4xl) 0;
-		text-align: center;
-		color: var(--text-secondary);
-	}
-	/* ---------- Grid ---------- */
-	.calendar-grid {
+	.weekdays,
+	.grid {
 		display: grid;
-		grid-template-columns: repeat(7, 1fr);
-		gap: var(--space-xs);
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 	}
-	.calendar-day-header {
-		padding: var(--space-sm) 0;
-		text-align: center;
+	.weekdays {
+		padding: var(--space-2xs) 0 var(--space-xs);
 		color: var(--text-secondary);
 		font-size: 0.75rem;
 		font-weight: 600;
+		text-align: center;
 	}
-	.calendar-cell {
-		box-sizing: border-box;
-		position: relative;
+	.sun {
+		color: var(--danger-text);
+	}
+	.sat {
+		color: var(--planet-primary-text);
+	}
+	.grid {
+		gap: 4px;
+		transition: opacity var(--transition-fast);
+	}
+	.grid.busy {
+		opacity: 0.45;
+	}
+	.cell {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		min-height: 92px;
+		padding: 6px;
+		overflow: hidden;
+		background: var(--surface);
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-md);
+		text-align: left;
+	}
+	.cell:hover {
+		border-color: var(--border-strong);
+	}
+	.cell.selected {
+		background: rgba(var(--planet-primary-rgb), 0.1);
+		border-color: var(--planet-primary);
+	}
+	.num {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		align-self: flex-start;
+		min-width: 24px;
+		height: 24px;
+		font-size: 0.8125rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.today .num {
+		background: var(--planet-primary);
+		border-radius: 50%;
+		color: var(--text-on-primary);
+		font-weight: 700;
+	}
+	.titles {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		width: 100%;
-		min-height: 92px;
-		padding: var(--space-xs);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		text-align: left;
-		cursor: pointer;
+		margin-top: 2px;
+	}
+	.title {
 		overflow: hidden;
-		transition:
-			background var(--transition-fast),
-			border-color var(--transition-fast);
-	}
-	.calendar-cell:hover {
-		background: var(--surface-alt);
-	}
-	.calendar-cell:hover .add-task-btn {
-		opacity: 1;
-	}
-	.calendar-cell:focus-visible {
-		outline: 2px solid var(--planet-primary);
-		outline-offset: 2px;
-	}
-	.calendar-cell.empty {
-		background: transparent;
-		border-color: transparent;
-		cursor: default;
-	}
-	.calendar-cell.today {
-		background: rgba(var(--planet-primary-rgb), 0.05);
-		border-color: var(--planet-primary);
-	}
-	/* ---------- Cell ---------- */
-	.cell-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 2px;
-	}
-	.day-number {
-		color: var(--text-secondary);
-		font-size: 0.8rem;
-	}
-	.day-number.sunday {
-		color: var(--danger);
-	}
-	.day-number.saturday {
-		color: var(--planet-primary);
-	}
-	.day-number.today-number {
-		color: var(--planet-primary);
-		font-weight: 700;
-	}
-	/* ---------- Add Button ---------- */
-	.add-task-btn {
-		width: 20px;
-		height: 20px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		opacity: 0;
-		padding: 0;
-		background: transparent;
-		border: none;
-		color: var(--text-muted);
-		cursor: pointer;
-		transition:
-			opacity var(--transition-fast),
-			color var(--transition-fast);
-	}
-	.add-task-btn:hover {
-		color: var(--planet-primary);
-		opacity: 1;
-	}
-	/* ---------- My Schedule — 제목 텍스트 ---------- */
-	.my-list {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	.my-chip {
-		overflow: hidden;
-		white-space: nowrap;
+		padding: 1px 5px;
+		background: rgba(var(--planet-primary-rgb), 0.16);
+		border-radius: 4px;
+		font-size: 0.75rem;
 		text-overflow: ellipsis;
-		color: var(--text-primary);
-		font-size: 0.7rem;
-		line-height: 1.3;
+		white-space: nowrap;
 	}
-	.my-chip.completed {
-		color: var(--text-muted);
+	.title.done {
+		color: var(--text-secondary);
 		text-decoration: line-through;
 	}
-	.my-more {
-		color: var(--text-muted);
-		font-size: 0.65rem;
+	.more {
+		padding-left: 5px;
+		color: var(--text-secondary);
+		font-size: 0.6875rem;
 	}
-	/* ---------- Orbit Schedule — 지금은 있음/없음만 표시 (Step 2에서 시간축으로 교체 예정) ---------- */
-	.orbit-strip {
-		display: block;
-		height: 3px;
+	.dots {
+		display: flex;
+		gap: 3px;
+		height: 6px;
 		margin-top: auto;
-		border-radius: 2px;
-		background: linear-gradient(
-			90deg,
-			rgba(var(--planet-primary-rgb), 0.35),
-			rgba(var(--planet-primary-rgb), 0.15)
-		);
 	}
-	/* ---------- Responsive ---------- */
-	@media (max-width: 520px) {
-		.calendar-grid {
-			gap: 6px;
+	.dots i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+	}
+	.dots .mine {
+		display: none;
+		background: var(--planet-primary);
+	}
+	.dots .orbit {
+		background: var(--text-secondary);
+	}
+	/* 좁은 칸에서는 제목을 읽을 수 없으므로 점으로 바꾸고, 제목은 아래 목록에서 보여준다. */
+	@media (max-width: 640px) {
+		.grid {
+			gap: 2px;
 		}
-		.calendar-cell {
-			min-height: 74px;
+		.cell {
+			align-items: center;
+			min-height: 48px;
+			padding: 4px 0 6px;
+			background: transparent;
+			border-color: transparent;
 		}
-		.my-chip {
-			font-size: 0.65rem;
+		.num {
+			align-self: center;
+			min-width: 28px;
+			height: 28px;
+			font-size: 0.9375rem;
+		}
+		.titles {
+			display: none;
+		}
+		.dots {
+			margin-top: 3px;
+		}
+		.dots .mine {
+			display: block;
 		}
 	}
 </style>
