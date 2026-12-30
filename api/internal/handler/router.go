@@ -53,6 +53,11 @@ func RegisterRoutes(
 			me.GET("", userHandler.GetMe)
 			me.DELETE("", userHandler.DeleteAccount)
 			me.GET("/orbit-events", eventHandler.GetOrbitEventsByMonth)
+
+			me.GET("/notification-settings", notificationHandler.GetSettings)
+			me.PATCH("/notification-settings", notificationHandler.UpdateSettings)
+			me.PUT("/push-subscription", notificationHandler.SavePushSubscription)
+			me.DELETE("/push-subscription", notificationHandler.DeletePushSubscription)
 		}
 
 		profiles := v1.Group("/profiles")

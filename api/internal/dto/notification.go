@@ -11,6 +11,11 @@ type GetNotificationsResponse struct {
 	Type              string    `json:"type"`
 	IsRead            bool      `json:"is_read"`
 	CreatedAt         time.Time `json:"created_at"`
+
+	// 일정 알림(event_reminder)에만 있다.
+	EventTitle   string     `json:"event_title,omitempty"`
+	EventStartAt *time.Time `json:"event_start_at,omitempty"`
+	EventEndAt   *time.Time `json:"event_end_at,omitempty"`
 }
 
 type GetUnreadCountResponse struct {

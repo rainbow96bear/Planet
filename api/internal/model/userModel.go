@@ -32,6 +32,11 @@ type User struct {
 	// OrbitApproval이 켜져 있으면 Orbit 요청을 직접 수락해야 한다.
 	OrbitApproval bool `gorm:"not null;default:true"`
 
+	// 종류별로 푸시를 받을지. 꺼도 앱 안의 알림 목록에는 남는다.
+	PushOrbit    bool `gorm:"not null;default:true"`
+	PushReaction bool `gorm:"not null;default:true"`
+	PushReminder bool `gorm:"not null;default:true"`
+
 	TermsVersion   string
 	PrivacyVersion string
 

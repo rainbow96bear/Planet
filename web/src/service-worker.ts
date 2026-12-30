@@ -48,3 +48,31 @@ sw.addEventListener('fetch', (event) => {
 		);
 	}
 });
+
+// 내용은 api의 PushMessage가 정한다.
+sw.addEventListener('push', (event) => {
+	const { title, body, url, tag } = event.data?.json() ?? {};
+	event.waitUntil(
+		sw.registration.showNotification(title ?? 'Planet', {
+			body,
+			tag,
+			icon: '/icons/icon-192.png',
+			badge: '/icons/badge-96.png',
+			data: { url }
+		})
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const url = new URL(event.notification.data?.url ?? '/', sw.location.origin).href;
+	event.waitUntil(
+		(async () => {
+			// 이미 열려 있으면 그 창을 쓴다.
+			const [open] = await sw.clients.matchAll({ type: 'window' });
+			if (!open) return sw.clients.openWindow(url);
+			await open.focus();
+			return open.navigate(url);
+		})()
+	);
+});

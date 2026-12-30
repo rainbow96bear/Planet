@@ -6,42 +6,46 @@ import (
 )
 
 type CreateEventRequest struct {
-	UserID      string           `json:"-"`
-	Title       string           `json:"title" binding:"required"`
-	Description string           `json:"description"`
-	StartAt     time.Time        `json:"start_at" binding:"required"`
-	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
-	Visibility  model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
+	UserID       string           `json:"-"`
+	Title        string           `json:"title" binding:"required"`
+	Description  string           `json:"description"`
+	StartAt      time.Time        `json:"start_at" binding:"required"`
+	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
+	Visibility   model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
+	RemindBefore *int             `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
 }
 
 type CreateEventResponse struct {
-	ID          string           `json:"id"`
-	Title       string           `json:"title"`
-	Description string           `json:"description"`
-	StartAt     time.Time        `json:"start_at"`
-	EndAt       time.Time        `json:"end_at"`
-	IsCompleted bool             `json:"is_completed"`
-	Visibility  model.Visibility `json:"visibility"`
+	ID           string           `json:"id"`
+	Title        string           `json:"title"`
+	Description  string           `json:"description"`
+	StartAt      time.Time        `json:"start_at"`
+	EndAt        time.Time        `json:"end_at"`
+	IsCompleted  bool             `json:"is_completed"`
+	Visibility   model.Visibility `json:"visibility"`
+	RemindBefore *int             `json:"remind_before"`
 }
 
 type UpdateEventRequest struct {
-	ID          string           `json:"-"`
-	UserID      string           `json:"-"`
-	Title       string           `json:"title" binding:"required"`
-	Description string           `json:"description"`
-	StartAt     time.Time        `json:"start_at" binding:"required"`
-	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
-	Visibility  model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`
+	ID           string           `json:"-"`
+	UserID       string           `json:"-"`
+	Title        string           `json:"title" binding:"required"`
+	Description  string           `json:"description"`
+	StartAt      time.Time        `json:"start_at" binding:"required"`
+	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
+	Visibility   model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`
+	RemindBefore *int             `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
 }
 
 type UpdateEventResponse struct {
-	ID          string           `json:"id"`
-	Title       string           `json:"title"`
-	Description string           `json:"description"`
-	StartAt     time.Time        `json:"start_at"`
-	EndAt       time.Time        `json:"end_at"`
-	IsCompleted bool             `json:"is_completed"`
-	Visibility  model.Visibility `json:"visibility"`
+	ID           string           `json:"id"`
+	Title        string           `json:"title"`
+	Description  string           `json:"description"`
+	StartAt      time.Time        `json:"start_at"`
+	EndAt        time.Time        `json:"end_at"`
+	IsCompleted  bool             `json:"is_completed"`
+	Visibility   model.Visibility `json:"visibility"`
+	RemindBefore *int             `json:"remind_before"`
 }
 
 type DeleteEventRequest struct {
@@ -67,6 +71,8 @@ type GetEventsByMonthResponse struct {
 	EndAt       time.Time        `json:"end_at"`
 	IsCompleted bool             `json:"is_completed"`
 	Visibility  model.Visibility `json:"visibility"`
+	// 본인에게만 알려 준다.
+	RemindBefore *int `json:"remind_before"`
 }
 
 type SetCompletionRequest struct {

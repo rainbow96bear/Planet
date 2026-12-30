@@ -4,18 +4,22 @@
 	import { getNotifications, markAllRead } from '$lib/api/notification';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
 	import type { Notification } from '$lib/types/notification';
-	import { timeAgo } from '$lib/utils/date';
+	import { timeAgo, toDateInput } from '$lib/utils/date';
+	import { formatEventWhen } from '$lib/utils/reminder';
+	import { formatTimeRange } from '$lib/utils/schedule';
 	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
 
 	let { onNavigate }: { onNavigate?: () => void } = $props();
 
 	const FILTERS = [
 		{ value: 'all', label: '전체' },
+		{ value: 'reminder', label: '일정' },
 		{ value: 'orbit', label: 'Orbit' },
 		{ value: 'reaction', label: '반응' }
 	] as const;
 
-	const MESSAGE: Record<Notification['type'], string> = {
+	const MESSAGE: Record<Exclude<Notification['type'], 'event_reminder'>, string> = {
 		orbit_entered: '님이 나를 Orbit했습니다',
 		orbit_requested: '님이 Orbit을 요청했습니다',
 		orbit_accepted: '님이 Orbit 요청을 수락했습니다',
@@ -29,10 +33,13 @@
 	let actionError = $state('');
 
 	const filtered = $derived(
-		notifications.filter(
-			(n) => filter === 'all' || n.type.startsWith('orbit_') === (filter === 'orbit')
-		)
+		notifications.filter((n) => filter === 'all' || category(n.type) === filter)
 	);
+
+	function category(type: Notification['type']) {
+		if (type === 'event_reminder') return 'reminder';
+		return type.startsWith('orbit_') ? 'orbit' : 'reaction';
+	}
 
 	async function load() {
 		status = 'loading';
@@ -84,27 +91,44 @@
 {:else if filtered.length === 0}
 	<div class="empty">
 		<strong>알림이 없습니다</strong>
-		<span class="hint">Orbit 요청이나 반응이 오면 여기에 표시됩니다.</span>
+		<span class="hint">일정 알림이나 Orbit 요청, 반응이 오면 여기에 표시됩니다.</span>
 	</div>
 {:else}
 	<ul class="items">
 		{#each filtered as n (n.id)}
 			<li>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve()한 경로에 쿼리만 덧붙임 -->
 				<a
 					class="item"
 					class:unread={!n.is_read}
-					href={n.type === 'orbit_requested'
-						? resolve('/orbiters')
-						: resolve('/(app)/@[username]', { username: n.actor_username })}
+					href={n.event_start_at
+						? `${resolve('/')}?date=${toDateInput(new Date(n.event_start_at))}`
+						: n.type === 'orbit_requested'
+							? resolve('/orbiters')
+							: resolve('/(app)/@[username]', { username: n.actor_username })}
 					onclick={onNavigate}
 				>
-					<Avatar name={n.actor_nickname} src={n.actor_profile_image} />
-					<span class="text">
-						<span><b>{n.actor_nickname}</b>{MESSAGE[n.type]}</span>
-						<span class="hint">{timeAgo(n.created_at)}</span>
-					</span>
+					{#if n.type === 'event_reminder' && n.event_start_at && n.event_end_at}
+						<span class="calendar"><Icon name="calendar" /></span>
+						<span class="text">
+							<b>{n.event_title}</b>
+							<span class="hint">
+								{formatEventWhen(
+									n.event_start_at,
+									formatTimeRange(n.event_start_at, n.event_end_at)
+								)} · {timeAgo(n.created_at)}
+							</span>
+						</span>
+					{:else if n.type !== 'event_reminder'}
+						<Avatar name={n.actor_nickname} src={n.actor_profile_image} />
+						<span class="text">
+							<span><b>{n.actor_nickname}</b>{MESSAGE[n.type]}</span>
+							<span class="hint">{timeAgo(n.created_at)}</span>
+						</span>
+					{/if}
 					{#if !n.is_read}<span class="dot"><span class="sr-only">안 읽음</span></span>{/if}
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</li>
 		{/each}
 	</ul>
@@ -113,10 +137,25 @@
 <style>
 	.toolbar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-xs);
 		padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+	}
+	.toolbar .btn {
+		margin-left: auto;
+	}
+	.calendar {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		background: rgba(var(--planet-primary-rgb), 0.14);
+		border-radius: 50%;
+		color: var(--planet-primary-text);
 	}
 	.item {
 		display: flex;

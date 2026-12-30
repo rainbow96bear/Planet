@@ -17,6 +17,7 @@ import (
 	"planet/internal/repository"
 	"planet/internal/service"
 	"planet/internal/storage"
+	"planet/internal/webpush"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -58,6 +59,7 @@ func main() {
 		&model.Notification{},
 		&model.Reaction{},
 		&model.Session{},
+		&model.PushSubscription{},
 	); err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			slog.Info("migration skipped (already exists)")
@@ -87,17 +89,32 @@ func main() {
 	notificationRepo := repository.NewNotificationRepository(db)
 	sessionRepo := repository.NewSessionRepository(db)
 	reactionRepo := repository.NewReactionRepository(db)
+	pushRepo := repository.NewPushRepository(db)
 
 	oauthVerifier := oauth.NewVerifier(oauth.Credentials(cfg.Kakao), oauth.Credentials(cfg.Naver))
 
+	var pushSender service.PushSender
+	if cfg.Push.PrivateKey == "" {
+		slog.Warn("push notifications disabled: VAPID_PRIVATE_KEY is not set")
+	} else {
+		client, err := webpush.New(cfg.Push.PrivateKey, cfg.Push.Subject)
+		if err != nil {
+			slog.Error("invalid push config", "error", err)
+			os.Exit(1)
+		}
+		pushSender = client
+	}
+	pushSvc := service.NewPushService(pushRepo, userRepo, pushSender)
+
 	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier, sessionRepo)
-	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo)
+	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo, notificationRepo)
 	userSvc := service.NewUserService(db, userRepo, orbitRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
-	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo)
+	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo, pushSvc)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
 	feedSvc := service.NewFeedService(db, feedRepo)
-	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo)
-	reactionSvc := service.NewReactionService(db, reactionRepo, eventRepo, notificationRepo)
+	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo, eventRepo)
+	reactionSvc := service.NewReactionService(db, reactionRepo, eventRepo, notificationRepo, pushSvc)
+	reminderSvc := service.NewReminderService(db, eventRepo, notificationRepo, pushSvc)
 
 	authHandler := handler.NewAuthHandler(authSvc)
 	eventHandler := handler.NewEventHandler(eventSvc)
@@ -105,7 +122,7 @@ func main() {
 	orbitHandler := handler.NewOrbitHandler(orbitSvc)
 	searchHandler := handler.NewSearchHandler(searchSvc)
 	feedHandler := handler.NewFeedHandler(feedSvc)
-	notificationHandler := handler.NewNotificationHandler(notificationSvc)
+	notificationHandler := handler.NewNotificationHandler(notificationSvc, pushSvc)
 	reactionHandler := handler.NewReactionHandler(reactionSvc)
 
 	// gin.Default()의 텍스트 포맷 Logger 미들웨어 대신 slog 기반 요청 로거를 사용해서
@@ -153,6 +170,13 @@ func main() {
 		}
 	}()
 
+	reminderCtx, stopReminders := context.WithCancel(context.Background())
+	remindersDone := make(chan struct{})
+	go func() {
+		defer close(remindersDone)
+		reminderSvc.Run(reminderCtx)
+	}()
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
@@ -164,6 +188,10 @@ func main() {
 		slog.Error("forced shutdown", "error", err)
 		os.Exit(1)
 	}
+	// 알림을 만드는 쪽을 먼저 멈추고, 남은 알림을 마저 보낸다.
+	stopReminders()
+	<-remindersDone
+	pushSvc.Close(ctx)
 	slog.Info("server exited")
 }
 

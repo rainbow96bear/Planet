@@ -1,9 +1,16 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { createEvent, updateEvent } from '$lib/api/event';
+	import { push } from '$lib/state/push.svelte';
 	import type { CalendarEvent, Visibility } from '$lib/types/event';
 	import { toDateInput } from '$lib/utils/date';
+	import {
+		ALL_DAY_REMINDERS,
+		DEFAULT_REMINDER,
+		TIMED_REMINDERS,
+		isReminderPast
+	} from '$lib/utils/reminder';
 	import { isAllDay, toScheduleRange } from '$lib/utils/schedule';
 	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
 	import Modal from './Modal.svelte';
@@ -38,6 +45,38 @@
 	let start = $state(original && !wasAllDay ? hhmm(original.start_at) : '09:00');
 	let end = $state(original && !wasAllDay ? hhmm(original.end_at) : '10:00');
 	let visibility = $state<Visibility>(original?.visibility ?? 'private');
+	let remindBefore = $state<number | null>(original?.remind_before ?? null);
+
+	// 푸시를 받을 수 있는지에 따라 안내가 달라진다. 확인하지 못해도 등록에는 문제가 없다.
+	onMount(() => {
+		if (push.status === 'unknown') push.load().catch(() => {});
+	});
+
+	const range = $derived.by(() => {
+		if (!date) return null;
+		const [year, month, day] = date.split('-').map(Number);
+		return toScheduleRange(year, month, day, allDay ? null : { start, end });
+	});
+	const remindPast = $derived(
+		remindBefore !== null && range !== null && isReminderPast(range.start_at, remindBefore)
+	);
+
+	// 종일 일정과 시간이 있는 일정은 고를 수 있는 시각이 다르다.
+	function handleAllDay() {
+		remindBefore = allDay ? null : DEFAULT_REMINDER;
+	}
+
+	let enabling = $state(false);
+	async function enablePush() {
+		enabling = true;
+		try {
+			await push.enable();
+		} catch {
+			error = '푸시 알림을 켜지 못했습니다. 알림 설정에서 다시 시도해 주세요.';
+		} finally {
+			enabling = false;
+		}
+	}
 
 	let busy = $state<'save' | 'delete' | null>(null);
 	let error = $state('');
@@ -55,7 +94,7 @@
 			error = '일정 이름을 입력해 주세요.';
 			return;
 		}
-		if (!date) {
+		if (!range) {
 			error = '날짜를 선택해 주세요.';
 			return;
 		}
@@ -67,12 +106,12 @@
 		busy = 'save';
 		error = '';
 		try {
-			const [year, month, day] = date.split('-').map(Number);
 			const body = {
 				title: title.trim(),
 				description: original?.description,
-				...toScheduleRange(year, month, day, allDay ? null : { start, end }),
-				visibility
+				...range,
+				visibility,
+				remind_before: remindBefore
 			};
 			onSaved(await (original ? updateEvent(original.id, body) : createEvent(body)));
 		} catch {
@@ -120,7 +159,13 @@
 		<div class="time">
 			<label class="switch-row">
 				<span class="field-label">하루 종일</span>
-				<input class="switch" type="checkbox" role="switch" bind:checked={allDay} />
+				<input
+					class="switch"
+					type="checkbox"
+					role="switch"
+					bind:checked={allDay}
+					onchange={handleAllDay}
+				/>
 			</label>
 			{#if !allDay}
 				<div class="range">
@@ -133,6 +178,28 @@
 						<input class="input" type="time" bind:value={end} />
 					</label>
 				</div>
+			{/if}
+		</div>
+
+		<div class="field">
+			<label class="field">
+				<span class="field-label">알림</span>
+				<select class="input" bind:value={remindBefore}>
+					<option value={null}>없음</option>
+					{#each allDay ? ALL_DAY_REMINDERS : TIMED_REMINDERS as option (option.value)}
+						<option value={option.value}>{option.label}</option>
+					{/each}
+				</select>
+			</label>
+			{#if remindPast}
+				<p class="hint">이미 지난 시각이라 알리지 않습니다.</p>
+			{:else if remindBefore !== null && push.status === 'off'}
+				<div class="push">
+					<p class="hint">이 기기의 푸시 알림이 꺼져 있습니다.</p>
+					<button type="button" class="btn" onclick={enablePush} disabled={enabling}>켜기</button>
+				</div>
+			{:else if remindBefore !== null && push.status !== 'on' && push.status !== 'unknown'}
+				<p class="hint">이 기기에서는 앱 안의 알림 목록에 표시됩니다.</p>
 			{/if}
 		</div>
 
@@ -177,6 +244,12 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-sm);
 		margin-top: var(--space-2xs);
+	}
+	.push {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
 	}
 	legend {
 		margin-bottom: 6px;

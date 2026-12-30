@@ -100,7 +100,7 @@
 		modal = {};
 	}
 
-	async function select(date: Date) {
+	export async function select(date: Date) {
 		selected = date;
 		actionError = '';
 		if (date.getFullYear() === year && date.getMonth() + 1 === month) return;

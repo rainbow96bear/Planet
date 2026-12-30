@@ -15,6 +15,13 @@ type Config struct {
 	Token TokenConfig
 	Kakao OAuthConfig
 	Naver OAuthConfig
+	Push  PushConfig
+}
+
+// PushConfig가 비어 있으면 서버는 뜨지만 푸시 알림을 보내지 않는다.
+type PushConfig struct {
+	PrivateKey string // 32바이트 hex
+	Subject    string // 푸시 서비스가 문제를 알릴 연락처. mailto: 또는 https:
 }
 
 type OAuthConfig struct {
@@ -103,6 +110,10 @@ func Load() (*Config, error) {
 		Naver: OAuthConfig{
 			ClientID:     getEnv("NAVER_CLIENT_ID", ""),
 			ClientSecret: getEnv("NAVER_CLIENT_SECRET", ""),
+		},
+		Push: PushConfig{
+			PrivateKey: getEnv("VAPID_PRIVATE_KEY", ""),
+			Subject:    getEnv("VAPID_SUBJECT", ""),
 		},
 	}
 

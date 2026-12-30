@@ -6,6 +6,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import { push } from '$lib/state/push.svelte';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
 
 	let { children } = $props();
@@ -25,6 +26,12 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()한 경로에 쿼리만 덧붙임
 		goto(`${resolve('/search')}?q=${encodeURIComponent(query.trim())}`);
 	}
+
+	// 로그인하거나 로그아웃할 때마다 이 기기의 푸시 구독을 계정에 맞춘다.
+	const userId = $derived(user?.id);
+	$effect(() => {
+		push.sync(!!userId);
+	});
 
 	// 화면이 보일 때만 안 읽은 알림 수를 확인한다.
 	$effect(() => {
