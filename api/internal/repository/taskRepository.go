@@ -22,6 +22,16 @@ type taskRepository struct {
 	db *gorm.DB
 }
 
+// kst는 캘린더의 "월" 경계를 정하는 시간대다.
+// 한국은 서머타임이 없어 고정 오프셋으로 충분하고, 실행 환경의 tzdata에도 의존하지 않는다.
+var kst = time.FixedZone("KST", 9*60*60)
+
+// monthRange는 한국 시간 기준 해당 월의 [시작, 다음 달 시작) 구간을 반환한다.
+func monthRange(year, month int) (start, end time.Time) {
+	start = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, kst)
+	return start, start.AddDate(0, 1, 0)
+}
+
 func NewTaskRepository(db *gorm.DB) TaskRepository {
 	return &taskRepository{db: db}
 }
@@ -61,8 +71,7 @@ func (r *taskRepository) GetTaskByID(taskId string) (*model.Task, error) {
 func (r *taskRepository) GetTasksByMonth(userid string, year, month int, isOwner bool) ([]*model.Task, error) {
 	var tasks []*model.Task
 
-	startDate := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
-	endDate := startDate.AddDate(0, 1, 0)
+	startDate, endDate := monthRange(year, month)
 
 	query := r.db.Model(&model.Task{}).
 		Where("user_id = ? AND start_at >= ? AND start_at < ?", userid, startDate, endDate)
@@ -89,8 +98,7 @@ func (r *taskRepository) GetTasksByMonth(userid string, year, month int, isOwner
 func (r *taskRepository) GetOrbitSchedulesByMonth(orbiterID string, year, month int) ([]*dto.OrbitScheduleResponse, error) {
 	var result []*dto.OrbitScheduleResponse
 
-	startDate := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
-	endDate := startDate.AddDate(0, 1, 0)
+	startDate, endDate := monthRange(year, month)
 
 	err := r.db.
 		Table("tasks t").

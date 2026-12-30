@@ -23,3 +23,30 @@ export function endMinutesClamped(startIso: string, endIso: string): number {
 	}
 	return end.getHours() * 60 + end.getMinutes();
 }
+
+// 사용자가 고른 날짜와 시각("HH:MM")을 API로 보낼 UTC ISO 문자열로 바꾼다.
+// 입력값은 사용자의 로컬 시각이므로, 뒤에 'Z'를 직접 붙이면 시차만큼 밀린다.
+// times가 null이면 하루 종일(00:00:00 ~ 23:59:59) 일정이다.
+export function toScheduleRange(
+	year: number,
+	month: number,
+	day: number,
+	times: { start: string; end: string } | null
+): { start_at: string; end_at: string } {
+	const toIso = (time: string, seconds = 0) => {
+		const [hours, minutes] = time.split(':').map(Number);
+		return new Date(year, month - 1, day, hours, minutes, seconds).toISOString();
+	};
+	return times
+		? { start_at: toIso(times.start), end_at: toIso(times.end) }
+		: { start_at: toIso('00:00'), end_at: toIso('23:59', 59) };
+}
+
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// 한국 시간 기준 연/월. 서버(Cloudflare Workers)는 UTC로 동작하므로
+// getMonth()를 쓰면 매월 1일 00:00~09:00에 지난달이 나온다.
+export function yearMonthInKst(date: Date): { year: number; month: number } {
+	const shifted = new Date(date.getTime() + KST_OFFSET_MS);
+	return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
+}
