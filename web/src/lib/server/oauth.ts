@@ -56,10 +56,11 @@ export async function handleOAuthCallback(
 	const savedState = cookies.get(stateCookie(provider));
 	cookies.delete(stateCookie(provider), { path: '/' });
 
-	// 사용자가 직접 취소했거나, 이 브라우저에서 시작하지 않은 요청
-	if (!code || !state || !savedState || state !== savedState) {
-		redirect(302, '/login?error=oauth');
-	}
+	// 동의 화면에서 취소하고 돌아온 경우
+	if (url.searchParams.get('error') === 'access_denied') redirect(302, '/login');
+	if (!code) redirect(302, '/login?error=oauth');
+	// 이 브라우저에서 시작하지 않은 요청. 홈 화면 앱에서 시작했는데 다른 브라우저로 돌아온 경우도 있다.
+	if (!state || !savedState || state !== savedState) redirect(302, '/login?error=state');
 
 	// code 검증과 사용자 ID 조회는 Go 백엔드가 제공자에게 직접 한다.
 	const res = await fetch(`${GO_API_URL}/api/v1/auth/login/oauth`, {

@@ -7,7 +7,9 @@
 		setEventCompletion
 	} from '$lib/api/event';
 	import type { CalendarEvent, OrbitEvent, OrbitLaneItem } from '$lib/types/event';
+	import { install } from '$lib/state/install.svelte';
 	import { isSameDay, shiftDate } from '$lib/utils/date';
+	import { onResume } from '$lib/utils/resume';
 	import { DAY_MINUTES, endMinutesClamped, startMinutes } from '$lib/utils/schedule';
 	import DayPanel from './DayPanel.svelte';
 	import EventModal from './EventModal.svelte';
@@ -42,7 +44,8 @@
 	let month = $state(first.month);
 	let events = $state<CalendarEvent[]>(first.events ?? []);
 	let orbitEvents = $state<OrbitEvent[]>(first.orbitEvents ?? []);
-	let selected = $state(new Date());
+	let today = $state(new Date());
+	let selected = $state(untrack(() => today));
 
 	let busy = $state(false);
 	let loadFailed = $state(first.events === null || first.orbitEvents === null);
@@ -77,6 +80,21 @@
 			if (id === requestId) busy = false;
 		}
 	}
+
+	// 날짜가 바뀐 뒤 돌아왔을 때 어제를 보고 있었다면 오늘로 옮긴다.
+	$effect(() =>
+		onResume(() => {
+			const now = new Date();
+			const follow = isSameDay(selected, today) && !isSameDay(today, now) && !modal && !openedOrbit;
+			today = now;
+			if (follow) {
+				selected = now;
+				year = now.getFullYear();
+				month = now.getMonth() + 1;
+			}
+			reload();
+		})
+	);
 
 	export function openNew() {
 		modal = {};
@@ -125,6 +143,7 @@
 	}
 
 	async function handleSaved(event: CalendarEvent) {
+		if (!modal?.event) install.markReady();
 		modal = null;
 		events = [...events.filter((e) => e.id !== event.id), event];
 		await select(new Date(event.start_at));
@@ -171,7 +190,7 @@
 				>
 			</div>
 			<div class="tools">
-				{#if !isSameDay(selected, new Date())}
+				{#if !isSameDay(selected, today)}
 					<button class="btn" onclick={() => select(new Date())}>오늘</button>
 				{/if}
 				<div class="segmented view-switch" role="group" aria-label="달력 보기">
@@ -200,6 +219,7 @@
 			<MonthCalendar
 				{year}
 				{month}
+				{today}
 				{selected}
 				{busy}
 				{eventsOn}
@@ -211,7 +231,7 @@
 			<button class="icon-btn" aria-label="이전 주" onclick={() => select(shiftDate(selected, -7))}
 				><Icon name="left" size={18} /></button
 			>
-			<WeekStrip {selected} {eventsOn} {orbitEventsOn} onSelect={select} />
+			<WeekStrip {today} {selected} {eventsOn} {orbitEventsOn} onSelect={select} />
 			<button class="icon-btn" aria-label="다음 주" onclick={() => select(shiftDate(selected, 7))}
 				><Icon name="right" size={18} /></button
 			>

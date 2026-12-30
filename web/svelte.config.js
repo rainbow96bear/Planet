@@ -10,7 +10,9 @@ const config = {
 		// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
 		// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
 		// See https://svelte.dev/docs/kit/adapters for more information about adapters.
-		adapter: adapter()
+		adapter: adapter(),
+		// 개발 서버를 꺼도 오프라인 화면이 남아 헷갈리지 않도록 빌드한 결과에서만 쓴다.
+		serviceWorker: { register: !process.argv.includes('dev') }
 	}
 };
 

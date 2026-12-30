@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Calendar from '$lib/components/Calendar.svelte';
+	import InstallCard from '$lib/components/InstallCard.svelte';
 	import Landing from '$lib/components/Landing.svelte';
+	import { install } from '$lib/state/install.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -30,6 +32,9 @@
 {#if data.user && data.calendar}
 	<div class="page">
 		<h1 class="sr-only">내 캘린더</h1>
+		{#if install.suggested}
+			<div class="install"><InstallCard onClose={() => install.dismiss()} /></div>
+		{/if}
 		<Calendar
 			bind:this={calendar}
 			userid={data.user.id}
@@ -41,3 +46,15 @@
 {:else}
 	<Landing />
 {/if}
+
+<style>
+	.install {
+		margin-bottom: var(--space-md);
+	}
+	@media (max-width: 640px) {
+		/* 달력이 위쪽 여백만큼 올라오므로 그만큼 더 띄운다. */
+		.install {
+			margin-bottom: calc(var(--space-md) + var(--space-sm));
+		}
+	}
+</style>
