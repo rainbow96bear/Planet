@@ -1,7 +1,7 @@
 package dto
 
 import (
-	"io"
+	"planet/internal/storage"
 	"time"
 )
 
@@ -13,9 +13,8 @@ type CreateUserRequest struct {
 	AgreeTerms   bool `json:"agreeTerms" binding:"required"`
 	AgreePrivacy bool `json:"agreePrivacy" binding:"required"`
 
-	// multipart/form-data의 profile_image 파일에서 채워짐 (JSON 바인딩 대상 아님)
-	ProfileImage         io.Reader `json:"-"`
-	ProfileImageFilename string    `json:"-"`
+	// 검사를 통과한 profile_image 파일. 첨부하지 않았으면 nil (JSON 바인딩 대상 아님)
+	ProfileImage *storage.Image `json:"-"`
 }
 
 type CreateUserResponse struct {
@@ -34,9 +33,8 @@ type CreateOAuthUserRequest struct {
 
 	TempToken string `json:"-"`
 
-	// multipart/form-data의 profile_image 파일에서 채워짐 (JSON 바인딩 대상 아님)
-	ProfileImage         io.Reader `json:"-"`
-	ProfileImageFilename string    `json:"-"`
+	// 검사를 통과한 profile_image 파일. 첨부하지 않았으면 nil (JSON 바인딩 대상 아님)
+	ProfileImage *storage.Image `json:"-"`
 }
 
 type CreateOAuthUserResponse struct {
@@ -68,8 +66,9 @@ type LoginResponse struct {
 }
 
 type OauthLoginRequest struct {
-	Provider   string `json:"provider" bindig:"required"`
-	ProviderID string `json:"provider_id" binding:"required"`
+	Provider string `json:"provider" binding:"required"`
+	Code     string `json:"code" binding:"required"`
+	State    string `json:"state" binding:"required"`
 }
 
 type OauthLoginResponse struct {

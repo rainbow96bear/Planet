@@ -1,6 +1,6 @@
 package dto
 
-import "io"
+import "planet/internal/storage"
 
 type GetProfileRequest struct {
 	UserId          string
@@ -40,11 +40,8 @@ type UpdateProfileResponse struct {
 }
 
 type UploadProfileImageRequest struct {
-	UserID      string    `json:"-"`
-	File        io.Reader `json:"-"`
-	Filename    string    `json:"-"`
-	ContentType string    `json:"-"`
-	Size        int64     `json:"-"`
+	UserID string         `json:"-"`
+	Image  *storage.Image `json:"-"`
 }
 
 type UploadProfileImageResponse struct {

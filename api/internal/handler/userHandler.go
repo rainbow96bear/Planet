@@ -131,38 +131,21 @@ func (h *userHandler) UploadProfileImage(c *gin.Context) {
 		return
 	}
 
-	fileHeader, err := c.FormFile("profile_image")
-	if err != nil {
+	if !parseProfileForm(c) {
+		return
+	}
+	image, ok := readProfileImage(c)
+	if !ok {
+		return
+	}
+	if image == nil {
 		pkg.Fail(c, 400, "profile_image 파일이 필요합니다")
 		return
 	}
 
-	// 크기/타입은 클라이언트에서도 검증하지만, 서버에서 재검증 (우회 가능하므로 필수)
-	const maxProfileImageSize = 5 * 1024 * 1024 // 5MB
-	if fileHeader.Size > maxProfileImageSize {
-		pkg.Fail(c, 400, "이미지 크기는 5MB 이하여야 합니다")
-		return
-	}
-
-	file, err := fileHeader.Open()
-	if err != nil {
-		pkg.Fail(c, 400, "파일을 열 수 없습니다")
-		return
-	}
-	defer file.Close()
-
-	contentType := fileHeader.Header.Get("Content-Type")
-	if !isAllowedImageType(contentType) {
-		pkg.Fail(c, 400, "지원하지 않는 이미지 형식입니다")
-		return
-	}
-
 	req := dto.UploadProfileImageRequest{
-		UserID:      userid,
-		File:        file,
-		Filename:    fileHeader.Filename,
-		ContentType: contentType,
-		Size:        fileHeader.Size,
+		UserID: userid,
+		Image:  image,
 	}
 
 	result, err := h.userSvc.UploadProfileImage(&req)
@@ -189,13 +172,4 @@ func (h *userHandler) DeleteProfileImage(c *gin.Context) {
 	}
 
 	pkg.Success(c, 200, nil)
-}
-
-func isAllowedImageType(contentType string) bool {
-	switch contentType {
-	case "image/jpeg", "image/png", "image/webp", "image/gif":
-		return true
-	default:
-		return false
-	}
 }

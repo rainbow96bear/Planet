@@ -11,6 +11,7 @@ import (
 	"planet/internal/database"
 	"planet/internal/handler"
 	"planet/internal/model"
+	"planet/internal/oauth"
 	"planet/internal/pkg"
 	"planet/internal/pkg/logger"
 	"planet/internal/repository"
@@ -80,7 +81,9 @@ func main() {
 	notificationRepo := repository.NewNotificationRepository(db)
 	reactionRepo := repository.NewReactionRepository(db)
 
-	authSvc := service.NewAuthService(db, userRepo, fileStorage)
+	oauthVerifier := oauth.NewVerifier(oauth.Credentials(cfg.Kakao), oauth.Credentials(cfg.Naver))
+
+	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier)
 	taskSvc := service.NewTaskService(db, taskRepo, feedRepo, reactionRepo)
 	userSvc := service.NewUserService(db, userRepo, orbitRepo, taskRepo, feedRepo, notificationRepo, fileStorage)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
@@ -109,7 +112,11 @@ func main() {
 	r.Use(slogRecovery())
 
 	// 로컬 스토리지에 저장된 파일 서빙 (프로덕션 스토리지로 교체되면 이 라인은 제거)
-	r.Static("/uploads", uploadDir)
+	// nosniff: 브라우저가 업로드 파일을 HTML 등 다른 형식으로 추측해 실행하지 못하게 한다.
+	uploads := r.Group("/uploads", func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+	})
+	uploads.Static("/", uploadDir)
 
 	handler.RegisterRoutes(
 		r,

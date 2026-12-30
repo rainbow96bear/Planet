@@ -203,10 +203,10 @@ func (s *userService) UploadProfileImage(req *dto.UploadProfileImageRequest) (*d
 
 	// 1) 스토리지 업로드는 트랜잭션 밖에서 먼저 수행 (DB 트랜잭션 안에서 외부 I/O를 잡아두지 않기 위함)
 	newURL, err := s.fileStorage.Upload(storage.UploadInput{
-		Key:         storage.ProfileImageKey(req.UserID, req.Filename),
-		Reader:      req.File,
-		ContentType: req.ContentType,
-		Size:        req.Size,
+		Key:         storage.ProfileImageKey(req.UserID, req.Image.Ext),
+		Reader:      req.Image.Reader(),
+		ContentType: req.Image.ContentType,
+		Size:        int64(len(req.Image.Data)),
 	})
 	if err != nil {
 		slog.Error("profile image upload to storage failed", "user_id", req.UserID, "error", err)

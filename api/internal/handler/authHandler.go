@@ -27,6 +27,10 @@ func NewAuthHandler(authSvc service.AuthService) AuthHandler {
 }
 
 func (h *authHandler) CreateUser(c *gin.Context) {
+	if !parseProfileForm(c) {
+		return
+	}
+
 	req := dto.CreateUserRequest{
 		Username:     c.PostForm("username"),
 		Nickname:     c.PostForm("nickname"),
@@ -48,17 +52,12 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 		return
 	}
 
-	// 이미지는 선택 사항 — 없으면 http.ErrMissingFile이 반환되며 정상 케이스로 처리한다.
-	if fileHeader, err := c.FormFile("profile_image"); err == nil {
-		f, openErr := fileHeader.Open()
-		if openErr != nil {
-			pkg.Fail(c, 400, "이미지 파일을 읽을 수 없습니다")
-			return
-		}
-		defer f.Close()
-		req.ProfileImage = f
-		req.ProfileImageFilename = fileHeader.Filename
+	// 이미지는 선택 사항이다. 첨부했다면 형식과 크기 검사를 통과해야 한다.
+	image, ok := readProfileImage(c)
+	if !ok {
+		return
 	}
+	req.ProfileImage = image
 
 	user, err := h.authSvc.CreateUser(&req)
 	if err != nil {
@@ -70,6 +69,10 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 }
 
 func (h *authHandler) CreateOAuthUser(c *gin.Context) {
+	if !parseProfileForm(c) {
+		return
+	}
+
 	req := dto.CreateOAuthUserRequest{
 		Username:     c.PostForm("username"),
 		Nickname:     c.PostForm("nickname"),
@@ -93,17 +96,12 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 	req.TempToken = strings.TrimPrefix(tempToken, "Bearer ")
 
-	// 이미지는 선택 사항 — 없으면 http.ErrMissingFile이 반환되며 정상 케이스로 처리한다.
-	if fileHeader, err := c.FormFile("profile_image"); err == nil {
-		f, openErr := fileHeader.Open()
-		if openErr != nil {
-			pkg.Fail(c, 400, "이미지 파일을 읽을 수 없습니다")
-			return
-		}
-		defer f.Close()
-		req.ProfileImage = f
-		req.ProfileImageFilename = fileHeader.Filename
+	// 이미지는 선택 사항이다. 첨부했다면 형식과 크기 검사를 통과해야 한다.
+	image, ok := readProfileImage(c)
+	if !ok {
+		return
 	}
+	req.ProfileImage = image
 
 	user, err := h.authSvc.CreateOAuthUser(&req)
 	if err != nil {
@@ -153,7 +151,7 @@ func (h *authHandler) OauthLogin(c *gin.Context) {
 		return
 	}
 
-	res, err := h.authSvc.OauthLogin(&req)
+	res, err := h.authSvc.OauthLogin(c.Request.Context(), &req)
 	if err != nil {
 		c.JSON(401, gin.H{"error": "oauth login failed"})
 		return

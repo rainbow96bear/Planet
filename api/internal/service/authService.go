@@ -1,12 +1,13 @@
 package service
 
 import (
+	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"planet/internal/constants"
 	"planet/internal/dto"
 	"planet/internal/model"
+	"planet/internal/oauth"
 	"planet/internal/pkg"
 	"planet/internal/repository"
 	"planet/internal/storage"
@@ -21,7 +22,7 @@ type AuthService interface {
 	CreateOAuthUser(*dto.CreateOAuthUserRequest) (*dto.CreateOAuthUserResponse, error)
 	IsUsernameAvailable(*dto.CheckUsernameRequest) (*dto.CheckUsernameResponse, error)
 	Login(*dto.LoginRequest) (*dto.LoginResponse, error)
-	OauthLogin(*dto.OauthLoginRequest) (*dto.OauthLoginResponse, error)
+	OauthLogin(context.Context, *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error)
 	Refresh(*dto.RefreshRequest) (*dto.RefreshResponse, error)
 }
 
@@ -29,13 +30,15 @@ type authService struct {
 	db          *gorm.DB
 	userRepo    repository.UserRepository
 	fileStorage storage.FileStorage
+	oauth       oauth.Verifier
 }
 
-func NewAuthService(db *gorm.DB, userRepo repository.UserRepository, fileStorage storage.FileStorage) AuthService {
+func NewAuthService(db *gorm.DB, userRepo repository.UserRepository, fileStorage storage.FileStorage, oauthVerifier oauth.Verifier) AuthService {
 	return &authService{
 		db:          db,
 		userRepo:    userRepo,
 		fileStorage: fileStorage,
+		oauth:       oauthVerifier,
 	}
 }
 
@@ -80,7 +83,7 @@ func (s *authService) CreateUser(req *dto.CreateUserRequest) (*dto.CreateUserRes
 	slog.Info("user created", "user_id", user.ID, "username", user.Username, "provider", user.Provider)
 
 	// 이미지 업로드는 DB 트랜잭션 밖에서 best-effort로 처리 (실패해도 가입은 유지)
-	s.attachProfileImageBestEffort(user, req.ProfileImage, req.ProfileImageFilename)
+	s.attachProfileImageBestEffort(user, req.ProfileImage)
 
 	return &dto.CreateUserResponse{
 		ID:        user.ID,
@@ -131,7 +134,7 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 	slog.Info("oauth user created", "user_id", user.ID, "username", user.Username, "provider", user.Provider)
 
 	// 이미지 업로드는 DB 트랜잭션 밖에서 best-effort로 처리 (실패해도 가입은 유지)
-	s.attachProfileImageBestEffort(user, req.ProfileImage, req.ProfileImageFilename)
+	s.attachProfileImageBestEffort(user, req.ProfileImage)
 
 	return &dto.CreateOAuthUserResponse{
 		ID:        user.ID,
@@ -144,15 +147,16 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 // attachProfileImageBestEffort는 이미지가 있으면 업로드해서 유저의 ProfileImage를 갱신한다.
 // 이미지 업로드는 회원가입의 필수 조건이 아니므로, 실패해도 에러를 반환하지 않고
 // 로그만 남긴다 (가입 자체를 막지 않기 위한 best-effort 정책).
-func (s *authService) attachProfileImageBestEffort(user *model.User, image io.Reader, filename string) {
+func (s *authService) attachProfileImageBestEffort(user *model.User, image *storage.Image) {
 	if image == nil {
 		return
 	}
 
-	key := storage.ProfileImageKey(user.ID, filename)
 	url, err := s.fileStorage.Upload(storage.UploadInput{
-		Key:    key,
-		Reader: image,
+		Key:         storage.ProfileImageKey(user.ID, image.Ext),
+		Reader:      image.Reader(),
+		ContentType: image.ContentType,
+		Size:        int64(len(image.Data)),
 	})
 	if err != nil {
 		slog.Warn("profile image upload failed", "user_id", user.ID, "error", err)
@@ -225,12 +229,19 @@ func (s *authService) Login(req *dto.LoginRequest) (*dto.LoginResponse, error) {
 	}, nil
 }
 
-func (s *authService) OauthLogin(req *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error) {
-	user, err := s.userRepo.FindByProviderInfo(req.Provider, req.ProviderID)
+// OauthLogin은 인가 코드를 제공자에게 확인해 얻은 ID로만 사용자를 찾는다.
+func (s *authService) OauthLogin(ctx context.Context, req *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error) {
+	providerID, err := s.oauth.Verify(ctx, req.Provider, req.Code, req.State)
 	if err != nil {
-		slog.Info("oauth login: new user, issuing temp token", "provider", req.Provider, "provider_id", req.ProviderID)
+		slog.Warn("oauth login failed: verification", "provider", req.Provider, "error", err)
+		return nil, errors.New("oauth verification failed")
+	}
 
-		tempToken, err := pkg.GenerateTempToken(req.Provider, req.ProviderID)
+	user, err := s.userRepo.FindByProviderInfo(req.Provider, providerID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		slog.Info("oauth login: new user, issuing temp token", "provider", req.Provider)
+
+		tempToken, err := pkg.GenerateTempToken(req.Provider, providerID)
 		if err != nil {
 			slog.Error("temp token generation failed", "provider", req.Provider, "error", err)
 			return nil, err
@@ -239,6 +250,16 @@ func (s *authService) OauthLogin(req *dto.OauthLoginRequest) (*dto.OauthLoginRes
 			IsNewUser: true,
 			TempToken: tempToken,
 		}, nil
+	}
+	if err != nil {
+		// DB 오류를 신규 유저로 오인하면 중복 계정이 만들어질 수 있다.
+		slog.Error("oauth login failed: user lookup", "provider", req.Provider, "error", err)
+		return nil, err
+	}
+
+	if user.UserStatus != model.UserStatusActive {
+		slog.Warn("oauth login failed: inactive account", "user_id", user.ID, "status", user.UserStatus)
+		return nil, errors.New("account unavailable")
 	}
 
 	// 기존 유저면 JWT 발급

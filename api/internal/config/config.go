@@ -13,6 +13,14 @@ type Config struct {
 	App   AppConfig
 	DB    DBConfig
 	Token TokenConfig
+	Kakao OAuthConfig
+	Naver OAuthConfig
+}
+
+type OAuthConfig struct {
+	ClientID     string
+	ClientSecret string
+	RedirectURI  string // 카카오만 사용
 }
 
 type AppConfig struct {
@@ -88,6 +96,16 @@ func Load() (*Config, error) {
 			AccessTokenSecret:  accessSecret,
 			RefreshTokenSecret: refreshSecret,
 			TempTokenSecret:    tempSecret,
+		},
+		// 비어 있으면 서버는 뜨지만 해당 제공자의 로그인은 거부된다.
+		Kakao: OAuthConfig{
+			ClientID:     getEnv("KAKAO_REST_API_KEY", ""),
+			ClientSecret: getEnv("KAKAO_CLIENT_SECRET", ""),
+			RedirectURI:  getEnv("KAKAO_REDIRECT_URI", ""),
+		},
+		Naver: OAuthConfig{
+			ClientID:     getEnv("NAVER_CLIENT_ID", ""),
+			ClientSecret: getEnv("NAVER_CLIENT_SECRET", ""),
 		},
 	}
 
