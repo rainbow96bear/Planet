@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Task, OrbitSchedule, OrbitLaneItem } from '$lib/types/task';
 	import { DAY_MINUTES, startMinutes, endMinutesClamped } from '$lib/utils/schedule';
+	import { visibilityLabel } from '$lib/utils/visibility';
 	import WeekStrip from './WeekStrip.svelte';
 
 	const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -121,6 +122,9 @@
 						<li class="day-item {task.is_completed ? 'completed' : ''}">
 							<span class="day-item-time">
 								{formatTime(task.start_at)} – {formatTime(task.end_at)}
+								{#if isOwner}
+									<span class="day-item-visibility">{visibilityLabel(task.visibility)}</span>
+								{/if}
 							</span>
 							{#if isOwner}
 								<button
@@ -282,6 +286,11 @@
 		color: var(--text-secondary);
 		font-size: 0.78rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.day-item-visibility {
+		display: block;
+		margin-top: 2px;
+		font-size: 0.7rem;
 	}
 	.day-item-title {
 		flex: 1;

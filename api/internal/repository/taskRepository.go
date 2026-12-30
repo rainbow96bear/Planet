@@ -13,7 +13,8 @@ type TaskRepository interface {
 	DeleteTask(tx *gorm.DB, taskId string) error
 	UpdateTask(tx *gorm.DB, task *model.Task) error
 	GetTaskByID(taskId string) (*model.Task, error)
-	GetTasksByMonth(userid string, year, month int, isOwner bool) ([]*model.Task, error)
+	GetVisibleTask(taskID, viewerID string) (*model.Task, error)
+	GetTasksByMonth(userid string, year, month int, viewerID string) ([]*model.Task, error)
 	GetOrbitSchedulesByMonth(orbiterID string, year, month int) ([]*dto.OrbitScheduleResponse, error)
 	ToggleTask(tx *gorm.DB, taskId string) (*model.Task, error)
 }
@@ -47,12 +48,12 @@ func (r *taskRepository) CreateTask(tx *gorm.DB, task *model.Task) error {
 	return r.getDB(tx).Create(task).Error
 }
 
-// UpdateTask는 Title/Description/StartAt/EndAt/IsPublic만 갱신한다.
+// UpdateTask는 Title/Description/StartAt/EndAt/Visibility만 갱신한다.
 // UserID/IsCompleted/DeletedAt 등은 이 경로로 바뀌지 않도록 Select로 컬럼을 한정한다.
 func (r *taskRepository) UpdateTask(tx *gorm.DB, task *model.Task) error {
 	return r.getDB(tx).Model(&model.Task{}).
 		Where("id = ?", task.ID).
-		Select("Title", "Description", "StartAt", "EndAt", "IsPublic").
+		Select("Title", "Description", "StartAt", "EndAt", "Visibility").
 		Updates(task).Error
 }
 
@@ -68,19 +69,27 @@ func (r *taskRepository) GetTaskByID(taskId string) (*model.Task, error) {
 	return &task, nil
 }
 
-func (r *taskRepository) GetTasksByMonth(userid string, year, month int, isOwner bool) ([]*model.Task, error) {
+// GetVisibleTask는 viewerID가 볼 수 있는 일정만 반환한다.
+// 볼 수 없는 일정은 존재 여부를 알리지 않도록 없는 일정과 같은 오류(ErrRecordNotFound)를 준다.
+func (r *taskRepository) GetVisibleTask(taskID, viewerID string) (*model.Task, error) {
+	var task model.Task
+	visible, viewer := visibleTo("tasks", viewerID)
+	if err := r.db.Where("id = ?", taskID).Where(visible, viewer).First(&task).Error; err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
+func (r *taskRepository) GetTasksByMonth(userid string, year, month int, viewerID string) ([]*model.Task, error) {
 	var tasks []*model.Task
 
 	startDate, endDate := monthRange(year, month)
 
-	query := r.db.Model(&model.Task{}).
-		Where("user_id = ? AND start_at >= ? AND start_at < ?", userid, startDate, endDate)
-
-	if !isOwner {
-		query = query.Where("is_public = ?", true)
-	}
-
-	if err := query.Find(&tasks).Error; err != nil {
+	visible, viewer := visibleTo("tasks", viewerID)
+	if err := r.db.
+		Where("user_id = ? AND start_at >= ? AND start_at < ?", userid, startDate, endDate).
+		Where(visible, viewer).
+		Find(&tasks).Error; err != nil {
 		return nil, err
 	}
 
@@ -88,7 +97,7 @@ func (r *taskRepository) GetTasksByMonth(userid string, year, month int, isOwner
 }
 
 // GetOrbitSchedulesByMonth는 orbiterID(요청자)가 Orbit한 사용자들의
-// Public Task만 Calendar 조회 범위(year/month) 내에서 가져온다.
+// Task 중 볼 수 있는 것만 Calendar 조회 범위(year/month) 내에서 가져온다.
 //
 // Private Task는 SQL WHERE 절에서 원천적으로 제외된다 — Backend가 Private
 // 데이터를 응답에 담아 Frontend로 내려보내는 일 자체가 없다.
@@ -100,6 +109,7 @@ func (r *taskRepository) GetOrbitSchedulesByMonth(orbiterID string, year, month 
 
 	startDate, endDate := monthRange(year, month)
 
+	visible, viewer := visibleTo("t", orbiterID)
 	err := r.db.
 		Table("tasks t").
 		Select(`
@@ -117,7 +127,7 @@ func (r *taskRepository) GetOrbitSchedulesByMonth(orbiterID string, year, month 
 				Select("orbited_id").
 				Where("orbiter_id = ?", orbiterID),
 		).
-		Where("t.is_public = ?", true).
+		Where(visible, viewer).
 		Where("t.deleted_at IS NULL").
 		Where("t.start_at >= ? AND t.start_at < ?", startDate, endDate).
 		Order("t.start_at ASC").

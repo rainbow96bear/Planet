@@ -1,44 +1,47 @@
 package dto
 
-import "time"
+import (
+	"planet/internal/model"
+	"time"
+)
 
 type CreateTaskRequest struct {
-	UserID      string    `json:"-"`
-	Title       string    `json:"title" binding:"required"`
-	Description string    `json:"description"`
-	StartAt     time.Time `json:"start_at" binding:"required"`
-	EndAt       time.Time `json:"end_at" binding:"required,gtfield=StartAt"`
-	IsPublic    bool      `json:"is_public"`
+	UserID      string           `json:"-"`
+	Title       string           `json:"title" binding:"required"`
+	Description string           `json:"description"`
+	StartAt     time.Time        `json:"start_at" binding:"required"`
+	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
+	Visibility  model.Visibility `json:"visibility" binding:"omitempty,oneof=private mutual public"`
 }
 
 type CreateTaskResponse struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	StartAt     time.Time `json:"start_at"`
-	EndAt       time.Time `json:"end_at"`
-	IsCompleted bool      `json:"is_completed"`
-	IsPublic    bool      `json:"is_public"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	StartAt     time.Time        `json:"start_at"`
+	EndAt       time.Time        `json:"end_at"`
+	IsCompleted bool             `json:"is_completed"`
+	Visibility  model.Visibility `json:"visibility"`
 }
 
 type UpdateTaskRequest struct {
-	ID          string    `json:"-"`
-	UserID      string    `json:"-"`
-	Title       string    `json:"title" binding:"required"`
-	Description string    `json:"description"`
-	StartAt     time.Time `json:"start_at" binding:"required"`
-	EndAt       time.Time `json:"end_at" binding:"required,gtfield=StartAt"`
-	IsPublic    bool      `json:"is_public"`
+	ID          string           `json:"-"`
+	UserID      string           `json:"-"`
+	Title       string           `json:"title" binding:"required"`
+	Description string           `json:"description"`
+	StartAt     time.Time        `json:"start_at" binding:"required"`
+	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
+	Visibility  model.Visibility `json:"visibility" binding:"required,oneof=private mutual public"`
 }
 
 type UpdateTaskResponse struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	StartAt     time.Time `json:"start_at"`
-	EndAt       time.Time `json:"end_at"`
-	IsCompleted bool      `json:"is_completed"`
-	IsPublic    bool      `json:"is_public"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	StartAt     time.Time        `json:"start_at"`
+	EndAt       time.Time        `json:"end_at"`
+	IsCompleted bool             `json:"is_completed"`
+	Visibility  model.Visibility `json:"visibility"`
 }
 
 type DeleteTaskRequest struct {
@@ -57,13 +60,13 @@ type GetTasksByMonthRequest struct {
 }
 
 type GetTasksByMonthResponse struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	StartAt     time.Time `json:"start_at"`
-	EndAt       time.Time `json:"end_at"`
-	IsCompleted bool      `json:"is_completed"`
-	IsPublic    bool      `json:"is_public"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	StartAt     time.Time        `json:"start_at"`
+	EndAt       time.Time        `json:"end_at"`
+	IsCompleted bool             `json:"is_completed"`
+	Visibility  model.Visibility `json:"visibility"`
 }
 
 type ToggleTaskRequest struct {

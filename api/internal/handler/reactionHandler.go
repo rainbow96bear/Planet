@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"planet/internal/dto"
 	"planet/internal/pkg"
 	"planet/internal/service"
@@ -34,6 +35,10 @@ func (h *reactionHandler) AddReaction(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 
 	reaction, err := h.reactionSvc.AddReaction(&req)
+	if errors.Is(err, service.ErrTaskNotFound) {
+		pkg.Fail(c, 404, err.Error())
+		return
+	}
 	if err != nil {
 		pkg.Fail(c, 500, err.Error())
 		return
