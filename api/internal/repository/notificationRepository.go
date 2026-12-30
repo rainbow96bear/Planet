@@ -10,8 +10,8 @@ import (
 type NotificationRepository interface {
 	Upsert(tx *gorm.DB, n *model.Notification) error                                                // 추가
 	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error // 추가
-	// DeleteByEvent는 일정에 딸린 알림을 모두 지운다.
-	DeleteByEvent(tx *gorm.DB, eventID string) error
+	// DeleteByEventIDs는 일정에 딸린 알림을 모두 지운다.
+	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
 	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
 	FindByReceiverID(receiverID string) ([]*model.Notification, error)
 	CountUnread(receiverID string) (int64, error)
@@ -54,9 +54,9 @@ func (r *notificationRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eve
 		Delete(&model.Notification{}).Error
 }
 
-func (r *notificationRepository) DeleteByEvent(tx *gorm.DB, eventID string) error {
+func (r *notificationRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
 	return r.getDB(tx).
-		Where("target_id = ? AND target_type = ?", eventID, model.NotificationTargetTypeEvent).
+		Where("target_id IN ? AND target_type = ?", eventIDs, model.NotificationTargetTypeEvent).
 		Delete(&model.Notification{}).Error
 }
 

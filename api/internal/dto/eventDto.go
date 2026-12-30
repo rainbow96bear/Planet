@@ -5,6 +5,26 @@ import (
 	"time"
 )
 
+// EventScope는 반복 일정을 고치거나 지울 때의 범위다.
+type EventScope string
+
+const (
+	EventScopeThis      EventScope = "this"      // 이 일정만
+	EventScopeFollowing EventScope = "following" // 이 일정부터 이후 모두
+)
+
+type EventScopeQuery struct {
+	Scope EventScope `form:"scope,default=this" binding:"oneof=this following"`
+}
+
+type EventRepeat struct {
+	Freq string `json:"freq" binding:"required,oneof=daily weekly monthly"`
+	// weekly에서 반복할 요일. 0은 일요일이다. 비우면 시작하는 날의 요일로 정한다.
+	Weekdays []time.Weekday `json:"weekdays" binding:"max=7,dive,min=0,max=6"`
+	// 마지막 날을 포함한다.
+	Until string `json:"until" binding:"required,datetime=2006-01-02"`
+}
+
 type CreateEventRequest struct {
 	UserID       string           `json:"-"`
 	Title        string           `json:"title" binding:"required"`
@@ -13,6 +33,7 @@ type CreateEventRequest struct {
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
 	RemindBefore *int             `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
+	Repeat       *EventRepeat     `json:"repeat"`
 }
 
 type CreateEventResponse struct {
@@ -24,6 +45,7 @@ type CreateEventResponse struct {
 	IsCompleted  bool             `json:"is_completed"`
 	Visibility   model.Visibility `json:"visibility"`
 	RemindBefore *int             `json:"remind_before"`
+	SeriesID     *string          `json:"series_id"`
 }
 
 type UpdateEventRequest struct {
@@ -35,6 +57,7 @@ type UpdateEventRequest struct {
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`
 	RemindBefore *int             `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
+	Scope        EventScope       `json:"-"`
 }
 
 type UpdateEventResponse struct {
@@ -46,11 +69,13 @@ type UpdateEventResponse struct {
 	IsCompleted  bool             `json:"is_completed"`
 	Visibility   model.Visibility `json:"visibility"`
 	RemindBefore *int             `json:"remind_before"`
+	SeriesID     *string          `json:"series_id"`
 }
 
 type DeleteEventRequest struct {
-	ID     string `json:"-"`
-	UserID string `json:"-"`
+	ID     string     `json:"-"`
+	UserID string     `json:"-"`
+	Scope  EventScope `json:"-"`
 }
 
 type DeleteEventResponse struct {
@@ -72,7 +97,8 @@ type GetEventsByMonthResponse struct {
 	IsCompleted bool             `json:"is_completed"`
 	Visibility  model.Visibility `json:"visibility"`
 	// 본인에게만 알려 준다.
-	RemindBefore *int `json:"remind_before"`
+	RemindBefore *int    `json:"remind_before"`
+	SeriesID     *string `json:"series_id"`
 }
 
 type SetCompletionRequest struct {

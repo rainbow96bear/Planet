@@ -8,6 +8,7 @@ import (
 	"planet/internal/repository"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -51,24 +52,41 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		req.Visibility = model.VisibilityPrivate
 	}
 
-	event := &model.Event{
-		UserID:       req.UserID,
-		Title:        req.Title,
-		Description:  req.Description,
-		StartAt:      req.StartAt,
-		EndAt:        req.EndAt,
-		Visibility:   req.Visibility,
-		RemindBefore: req.RemindBefore,
-		RemindAt:     nextReminder(req.StartAt, req.RemindBefore, time.Now()),
+	starts := []time.Time{req.StartAt}
+	var seriesID *string
+	if req.Repeat != nil {
+		var err error
+		if starts, err = occurrences(req.StartAt, req.Repeat); err != nil {
+			return nil, err
+		}
+		id := uuid.NewString()
+		seriesID = &id
 	}
 
+	now := time.Now()
+	events := make([]*model.Event, len(starts))
+	for i, start := range starts {
+		events[i] = &model.Event{
+			UserID:       req.UserID,
+			SeriesID:     seriesID,
+			Title:        req.Title,
+			Description:  req.Description,
+			StartAt:      start,
+			EndAt:        start.Add(req.EndAt.Sub(req.StartAt)),
+			Visibility:   req.Visibility,
+			RemindBefore: req.RemindBefore,
+			RemindAt:     nextReminder(start, req.RemindBefore, now),
+		}
+	}
+	event := events[0]
+
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.eventRepo.CreateEvent(tx, event); err != nil {
+		if err := s.eventRepo.CreateEvents(tx, events); err != nil {
 			slog.Error("failed to create event", "user_id", req.UserID, "error", err)
 			return err
 		}
 
-		// TargetID/TargetType → EventID, UserID → ActorID
+		// 반복 일정이 피드를 채우지 않도록 첫 일정만 올린다.
 		if err := s.feedRepo.Create(tx, &model.Feed{
 			ActorID: req.UserID,
 			EventID: event.ID,
@@ -84,7 +102,7 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		return nil, err
 	}
 
-	slog.Info("event created", "event_id", event.ID, "user_id", req.UserID, "visibility", event.Visibility)
+	slog.Info("event created", "event_id", event.ID, "user_id", req.UserID, "visibility", event.Visibility, "count", len(events))
 
 	return &dto.CreateEventResponse{
 		ID:           event.ID,
@@ -95,7 +113,16 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		IsCompleted:  event.IsCompleted,
 		Visibility:   event.Visibility,
 		RemindBefore: event.RemindBefore,
+		SeriesID:     event.SeriesID,
 	}, nil
+}
+
+// targets는 고치거나 지울 일정을 찾는다. 반복 일정이 아니면 범위와 관계없이 그 일정 하나다.
+func (s *eventService) targets(tx *gorm.DB, event *model.Event, scope dto.EventScope) ([]*model.Event, error) {
+	if scope != dto.EventScopeFollowing || event.SeriesID == nil {
+		return []*model.Event{event}, nil
+	}
+	return s.eventRepo.FindFollowing(tx, event)
 }
 
 func (s *eventService) DeleteEvent(req *dto.DeleteEventRequest) error {
@@ -112,34 +139,33 @@ func (s *eventService) DeleteEvent(req *dto.DeleteEventRequest) error {
 		return errors.New("권한이 없습니다")
 	}
 
+	var ids []string
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.eventRepo.DeleteEvent(tx, req.ID); err != nil {
-			slog.Error("failed to delete event", "event_id", req.ID, "user_id", req.UserID, "error", err)
+		events, err := s.targets(tx, event, req.Scope)
+		if err != nil {
 			return err
 		}
-
-		if err := s.feedRepo.DeleteByEventID(tx, req.ID); err != nil {
-			slog.Error("failed to delete feed for event", "event_id", req.ID, "error", err)
-			return err
+		for _, e := range events {
+			ids = append(ids, e.ID)
 		}
-
-		if err := s.reactionRepo.DeleteByEventID(tx, req.ID); err != nil {
-			slog.Error("failed to delete reactions for event", "event_id", req.ID, "error", err)
-			return err
+		for _, remove := range []func(*gorm.DB, []string) error{
+			s.eventRepo.DeleteEvents,
+			s.feedRepo.DeleteByEventIDs,
+			s.reactionRepo.DeleteByEventIDs,
+			s.notificationRepo.DeleteByEventIDs,
+		} {
+			if err := remove(tx, ids); err != nil {
+				return err
+			}
 		}
-
-		if err := s.notificationRepo.DeleteByEvent(tx, req.ID); err != nil {
-			slog.Error("failed to delete notifications for event", "event_id", req.ID, "error", err)
-			return err
-		}
-
 		return nil
 	})
 	if err != nil {
+		slog.Error("failed to delete event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
 		return err
 	}
 
-	slog.Info("event deleted", "event_id", req.ID, "user_id", req.UserID)
+	slog.Info("event deleted", "event_id", req.ID, "user_id", req.UserID, "count", len(ids))
 	return nil
 }
 
@@ -168,6 +194,7 @@ func (s *eventService) GetEventsByMonth(req *dto.GetEventsByMonthRequest) ([]*dt
 		}
 		if event.UserID == req.RequesterUserId {
 			result[i].RemindBefore = event.RemindBefore
+			result[i].SeriesID = event.SeriesID
 		}
 	}
 	return result, nil
@@ -201,40 +228,72 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 		return nil, errors.New("권한이 없습니다")
 	}
 
-	updated := &model.Event{
-		BaseModel:    existing.BaseModel,
-		Title:        req.Title,
-		Description:  req.Description,
-		StartAt:      req.StartAt,
-		EndAt:        req.EndAt,
-		Visibility:   req.Visibility,
-		RemindBefore: req.RemindBefore,
-		RemindAt:     nextReminder(req.StartAt, req.RemindBefore, time.Now()),
-	}
-
+	updated := *existing
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.eventRepo.UpdateEvent(tx, updated); err != nil {
-			slog.Error("failed to update event", "event_id", req.ID, "user_id", req.UserID, "error", err)
+		events, err := s.targets(tx, existing, req.Scope)
+		if err != nil {
 			return err
+		}
+		now := time.Now()
+		for _, e := range events {
+			applyChange(e, existing, req)
+			e.RemindAt = nextReminder(e.StartAt, e.RemindBefore, now)
+			if err := s.eventRepo.UpdateEvent(tx, e); err != nil {
+				return err
+			}
+			if e.ID == existing.ID {
+				updated = *e
+			}
 		}
 		return nil
 	})
 	if err != nil {
+		slog.Error("failed to update event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
 		return nil, err
 	}
 
-	slog.Info("event updated", "event_id", req.ID, "user_id", req.UserID)
+	slog.Info("event updated", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope)
 
 	return &dto.UpdateEventResponse{
-		ID:           existing.ID,
+		ID:           updated.ID,
 		Title:        updated.Title,
 		Description:  updated.Description,
 		StartAt:      updated.StartAt,
 		EndAt:        updated.EndAt,
-		IsCompleted:  existing.IsCompleted,
+		IsCompleted:  updated.IsCompleted,
 		Visibility:   updated.Visibility,
 		RemindBefore: updated.RemindBefore,
+		SeriesID:     updated.SeriesID,
 	}, nil
+}
+
+// applyChange는 사용자가 edited에서 바꾼 항목만 e에 옮긴다.
+// 반복 일정 중 하나만 따로 고쳐 둔 내용이, 다른 항목을 한꺼번에 고칠 때 덮어써지지 않게 한다.
+func applyChange(e, edited *model.Event, req *dto.UpdateEventRequest) {
+	before := *edited // e와 edited가 같은 일정일 수 있다
+	if req.Title != before.Title {
+		e.Title = req.Title
+	}
+	if req.Description != before.Description {
+		e.Description = req.Description
+	}
+	if req.Visibility != before.Visibility {
+		e.Visibility = req.Visibility
+	}
+	if !equalInt(req.RemindBefore, before.RemindBefore) {
+		e.RemindBefore = req.RemindBefore
+	}
+	if !req.StartAt.Equal(before.StartAt) || !req.EndAt.Equal(before.EndAt) {
+		e.StartAt = e.StartAt.Add(req.StartAt.Sub(before.StartAt))
+		e.EndAt = e.StartAt.Add(req.EndAt.Sub(req.StartAt))
+	}
+}
+
+func equalInt(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (s *eventService) SetCompletion(req *dto.SetCompletionRequest) error {

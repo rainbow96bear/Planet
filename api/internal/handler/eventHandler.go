@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"planet/internal/dto"
 	"planet/internal/pkg"
 	"planet/internal/service"
@@ -37,6 +38,10 @@ func (h *eventHandler) CreateEvent(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 
 	event, err := h.eventSvc.CreateEvent(&req)
+	if errors.Is(err, service.ErrRepeatTooLong) || errors.Is(err, service.ErrRepeatEmpty) {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
 	if err != nil {
 		pkg.Fail(c, 500, err.Error())
 		return
@@ -45,11 +50,16 @@ func (h *eventHandler) CreateEvent(c *gin.Context) {
 }
 
 func (h *eventHandler) DeleteEvent(c *gin.Context) {
-	eventID := c.Param("event_id")
+	var query dto.EventScopeQuery
+	if err := c.ShouldBindQuery(&query); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
 
 	req := dto.DeleteEventRequest{
-		ID:     eventID,
+		ID:     c.Param("event_id"),
 		UserID: c.GetString("userID"),
+		Scope:  query.Scope,
 	}
 
 	if err := h.eventSvc.DeleteEvent(&req); err != nil {
@@ -108,15 +118,20 @@ func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
 }
 
 func (h *eventHandler) UpdateEvent(c *gin.Context) {
-	eventID := c.Param("event_id")
+	var query dto.EventScopeQuery
+	if err := c.ShouldBindQuery(&query); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
 
 	var req dto.UpdateEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		pkg.Fail(c, 400, err.Error())
 		return
 	}
-	req.ID = eventID
+	req.ID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
+	req.Scope = query.Scope
 
 	event, err := h.eventSvc.UpdateEvent(&req)
 	if err != nil {

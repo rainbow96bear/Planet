@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { ApiError } from '$lib/api/client';
 	import { createEvent, updateEvent } from '$lib/api/event';
 	import { push } from '$lib/state/push.svelte';
-	import type { CalendarEvent, Visibility } from '$lib/types/event';
-	import { toDateInput } from '$lib/utils/date';
+	import type { CalendarEvent, EventScope, RepeatFreq, Visibility } from '$lib/types/event';
+	import { addMonths, fromDateInput, toDateInput, WEEKDAYS } from '$lib/utils/date';
 	import {
 		ALL_DAY_REMINDERS,
 		DEFAULT_REMINDER,
@@ -27,8 +28,9 @@
 		// 있으면 수정, 없으면 등록
 		event?: CalendarEvent;
 		onClose: () => void;
-		onSaved: (event: CalendarEvent) => void;
-		onDelete: (event: CalendarEvent) => Promise<void>;
+		// many는 여러 날의 일정이 함께 바뀌었는지
+		onSaved: (event: CalendarEvent, many: boolean) => void;
+		onDelete: (event: CalendarEvent, scope: EventScope) => Promise<void>;
 	} = $props();
 
 	const hhmm = (iso: string) => new Date(iso).toTimeString().slice(0, 5);
@@ -78,6 +80,33 @@
 		}
 	}
 
+	const REPEATS: { value: RepeatFreq; label: string }[] = [
+		{ value: 'daily', label: '매일' },
+		{ value: 'weekly', label: '매주' },
+		{ value: 'monthly', label: '매월' }
+	];
+	const DEFAULT_REPEAT_MONTHS = 3;
+	const MAX_REPEAT_MONTHS = 12;
+
+	// 직접 고르기 전에는 시작하는 날짜를 따라간다.
+	let freq = $state<RepeatFreq | null>(null);
+	let pickedDays = $state<number[] | null>(null);
+	let pickedUntil = $state<string | null>(null);
+	const weekdays = $derived(pickedDays ?? (date ? [fromDateInput(date).getDay()] : []));
+	const until = $derived(
+		pickedUntil ?? (date ? toDateInput(addMonths(fromDateInput(date), DEFAULT_REPEAT_MONTHS)) : '')
+	);
+	const maxUntil = $derived(
+		date ? toDateInput(addMonths(fromDateInput(date), MAX_REPEAT_MONTHS)) : ''
+	);
+
+	function toggleDay(day: number) {
+		pickedDays = weekdays.includes(day) ? weekdays.filter((d) => d !== day) : [...weekdays, day];
+	}
+
+	const isSeries = !!original?.series_id;
+	let scope = $state<EventScope>('this');
+
 	let busy = $state<'save' | 'delete' | null>(null);
 	let error = $state('');
 
@@ -102,6 +131,14 @@
 			error = '종료 시간은 시작 시간보다 늦어야 합니다.';
 			return;
 		}
+		if (freq === 'weekly' && weekdays.length === 0) {
+			error = '반복할 요일을 골라 주세요.';
+			return;
+		}
+		if (freq && !(until >= date && until <= maxUntil)) {
+			error = '반복 종료일은 시작하는 날부터 1년 안에서 골라 주세요.';
+			return;
+		}
 
 		busy = 'save';
 		error = '';
@@ -113,19 +150,32 @@
 				visibility,
 				remind_before: remindBefore
 			};
-			onSaved(await (original ? updateEvent(original.id, body) : createEvent(body)));
-		} catch {
-			error = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+			if (original) {
+				onSaved(await updateEvent(original.id, body, scope), scope === 'following');
+			} else {
+				const repeat = freq
+					? { freq, until, weekdays: freq === 'weekly' ? weekdays : undefined }
+					: undefined;
+				onSaved(await createEvent({ ...body, repeat }), !!repeat);
+			}
+		} catch (e) {
+			// 400은 입력을 고치면 되는 오류다. 예: 종료일까지 반복할 날이 없음
+			error =
+				freq && e instanceof ApiError && e.status === 400
+					? e.message
+					: '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 			busy = null;
 		}
 	}
 
 	async function handleDelete() {
-		if (busy || !original || !confirm(`'${original.title}' 일정을 삭제할까요?`)) return;
+		if (busy || !original) return;
+		const target = scope === 'following' ? '일정과 이후 반복 일정을 모두' : '일정을';
+		if (!confirm(`'${original.title}' ${target} 삭제할까요?`)) return;
 		busy = 'delete';
 		error = '';
 		try {
-			await onDelete(original);
+			await onDelete(original, scope);
 		} catch {
 			error = '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 			busy = null;
@@ -181,6 +231,47 @@
 			{/if}
 		</div>
 
+		{#if !original}
+			<div class="field">
+				<label class="field">
+					<span class="field-label">반복</span>
+					<select class="input" bind:value={freq}>
+						<option value={null}>반복 안 함</option>
+						{#each REPEATS as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
+				</label>
+				{#if freq === 'weekly'}
+					<div class="days" role="group" aria-label="반복할 요일">
+						{#each WEEKDAYS as name, day (name)}
+							<button
+								type="button"
+								aria-pressed={weekdays.includes(day)}
+								aria-label="{name}요일"
+								onclick={() => toggleDay(day)}>{name}</button
+							>
+						{/each}
+					</div>
+				{/if}
+				{#if freq}
+					<label class="field">
+						<span class="hint">반복 종료일 (최대 1년)</span>
+						<input
+							class="input"
+							type="date"
+							min={date}
+							max={maxUntil}
+							bind:value={() => until, (value) => (pickedUntil = value)}
+						/>
+					</label>
+				{/if}
+				{#if freq === 'monthly' && date && fromDateInput(date).getDate() > 28}
+					<p class="hint">그 날짜가 없는 달에는 말일에 등록합니다.</p>
+				{/if}
+			</div>
+		{/if}
+
 		<div class="field">
 			<label class="field">
 				<span class="field-label">알림</span>
@@ -222,6 +313,22 @@
 			<p id="visibility-help" class="hint">{visibilityHelp}</p>
 		</fieldset>
 
+		{#if isSeries}
+			<fieldset class="field">
+				<legend class="field-label">반복 일정의 수정 · 삭제 범위</legend>
+				<div class="options two">
+					<label>
+						<input type="radio" name="scope" value="this" bind:group={scope} />
+						<span>이 일정만</span>
+					</label>
+					<label>
+						<input type="radio" name="scope" value="following" bind:group={scope} />
+						<span>이후 모두</span>
+					</label>
+				</div>
+			</fieldset>
+		{/if}
+
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
 
 		<div class="actions">
@@ -258,6 +365,29 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-xs);
+	}
+	.options.two {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.days {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: var(--space-2xs);
+	}
+	.days button {
+		min-height: var(--tap);
+		padding: 0;
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-md);
+		color: var(--text-secondary);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.days button[aria-pressed='true'] {
+		background: rgba(var(--planet-primary-rgb), 0.14);
+		border-color: var(--planet-primary-text);
+		color: var(--text-primary);
 	}
 	.options label {
 		position: relative;

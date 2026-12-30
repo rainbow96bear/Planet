@@ -26,7 +26,7 @@ export function isSameDay(a: Date, b: Date): boolean {
 	return a.toDateString() === b.toDateString();
 }
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 // 예: 12월 30일 수요일
 export function formatDay(d: Date): string {
@@ -46,4 +46,16 @@ export function timeAgo(iso: string): string {
 	if (minutes < 60) return `${minutes}분 전`;
 	const hours = Math.floor(minutes / 60);
 	return hours < 24 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
+}
+
+// "YYYY-MM-DD"를 로컬 날짜로 바꾼다. new Date(문자열)은 UTC로 읽어 하루 밀릴 수 있다.
+export function fromDateInput(value: string): Date {
+	const [year, month, day] = value.split('-').map(Number);
+	return new Date(year, month - 1, day);
+}
+
+// n달 뒤의 같은 날. 그달에 없는 날이면 말일로 맞춘다.
+export function addMonths(date: Date, n: number): Date {
+	const lastDay = new Date(date.getFullYear(), date.getMonth() + n + 1, 0).getDate();
+	return new Date(date.getFullYear(), date.getMonth() + n, Math.min(date.getDate(), lastDay));
 }

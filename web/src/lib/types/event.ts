@@ -11,6 +11,8 @@ export interface CalendarEvent {
 	visibility: Visibility;
 	// 시작 몇 분 전에 알릴지. null이면 알리지 않는다. 다른 사람의 일정은 항상 null이다.
 	remind_before: number | null;
+	// 함께 등록한 반복 일정이 공유하는 ID. 다른 사람의 일정은 항상 null이다.
+	series_id: string | null;
 }
 
 // 등록과 수정에 보내는 값
@@ -22,6 +24,19 @@ export interface EventBody {
 	visibility: Visibility;
 	remind_before: number | null;
 }
+
+export type RepeatFreq = 'daily' | 'weekly' | 'monthly';
+
+export interface EventRepeat {
+	freq: RepeatFreq;
+	// weekly에서 반복할 요일 (0은 일요일)
+	weekdays?: number[];
+	// 마지막 날 (YYYY-MM-DD). 시작하는 날부터 1년까지
+	until: string;
+}
+
+// 반복 일정을 고치거나 지울 범위
+export type EventScope = 'this' | 'following';
 
 // 내가 Orbit한 사람이 나에게 공개한 일정. 작성자 정보가 있고 완료 여부는 없다.
 export interface OrbitEvent {
