@@ -36,13 +36,8 @@ func (h *feedHandler) GetFeed(c *gin.Context) {
 }
 
 func (h *feedHandler) GetExploreFeed(c *gin.Context) {
-	userID := c.GetString("userID")
-	if userID == "" {
-		// 비로그인이면 explore로
-		h.GetExploreFeed(c)
-		return
-	}
-	feed, err := h.feedSvc.GetExploreFeed(userID)
+	// 비로그인이면 userID가 빈 문자열이며, 공개 피드를 반응 여부 없이 조회한다.
+	feed, err := h.feedSvc.GetExploreFeed(c.GetString("userID"))
 	if err != nil {
 		pkg.Fail(c, 500, "피드를 불러오지 못했습니다")
 		return

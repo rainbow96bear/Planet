@@ -84,6 +84,12 @@ func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedRespo
 func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFeedResponse, error) {
 	var result []*dto.GetFeedResponse
 
+	// 비로그인이면 빈 문자열 대신 NULL을 넘긴다 (빈 문자열은 uuid로 변환할 수 없다).
+	var viewerID any
+	if userID != "" {
+		viewerID = userID
+	}
+
 	err := r.db.
 		Table("feeds f").
 		Select(`
@@ -95,10 +101,10 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 			t.title                                             AS task_title,
 			COUNT(r.id) FILTER (WHERE r.type = 'like')          AS like_count,
 			COUNT(r.id) FILTER (WHERE r.type = 'cheer')         AS cheer_count,
-			BOOL_OR(r.type = 'like'  AND r.user_id = ?)         AS is_liked,
-			BOOL_OR(r.type = 'cheer' AND r.user_id = ?)         AS is_cheered,
+			COALESCE(BOOL_OR(r.type = 'like'  AND r.user_id = ?), false) AS is_liked,
+			COALESCE(BOOL_OR(r.type = 'cheer' AND r.user_id = ?), false) AS is_cheered,
 			f.created_at
-		`, userID, userID).
+		`, viewerID, viewerID).
 		Joins("JOIN users u ON u.id = f.actor_id AND u.deleted_at IS NULL").
 		Joins("JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL").
 		Joins("LEFT JOIN reactions r ON r.task_id = f.task_id").
