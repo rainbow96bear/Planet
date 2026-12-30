@@ -3,11 +3,13 @@
 	import { formatDay, getWeekDates, isSameDay } from '$lib/utils/date';
 
 	let {
+		today,
 		selected,
 		eventsOn,
 		orbitEventsOn,
 		onSelect
 	}: {
+		today: Date;
 		selected: Date;
 		eventsOn: (d: Date) => CalendarEvent[];
 		orbitEventsOn: (d: Date) => OrbitEvent[];
@@ -15,7 +17,6 @@
 	} = $props();
 
 	const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-	const today = new Date();
 	const dates = $derived(getWeekDates(selected));
 </script>
 

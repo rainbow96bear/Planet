@@ -7,6 +7,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import InstallCard from '$lib/components/InstallCard.svelte';
 	import { validateNickname } from '$lib/utils/validation';
 	import type { PageData } from './$types';
 
@@ -150,6 +151,8 @@
 		</button>
 	</form>
 
+	<div class="install"><InstallCard /></div>
+
 	<div class="account">
 		<button class="btn ghost" onclick={handleLogout} disabled={busy !== null}>로그아웃</button>
 		<button class="btn danger" onclick={() => (deleting = true)} disabled={busy !== null}
@@ -183,6 +186,9 @@
 	}
 	.off {
 		opacity: 0.5;
+	}
+	.install {
+		margin-top: var(--space-md);
 	}
 	.account {
 		display: flex;

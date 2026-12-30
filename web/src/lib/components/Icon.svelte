@@ -13,7 +13,8 @@
 		lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 		people:
 			'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 19c0-3 3-4.5 6.5-4.5s6.5 1.5 6.5 4.5M16 5.5a3.5 3.5 0 0 1 0 6.5M18 15c2 .6 3.5 2 3.5 4',
-		calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
+		calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+		share: 'M12 15V3M8 6.5 12 3l4 3.5M8 10H5v11h14V10h-3'
 	} as const;
 	export type IconName = keyof typeof PATHS;
 </script>

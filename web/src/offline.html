@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#ffffff" />
+		<title>오프라인 · Planet</title>
+		<style>
+			body {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 12px;
+				min-height: 100dvh;
+				margin: 0;
+				padding: 24px;
+				box-sizing: border-box;
+				background: #fafbfc;
+				color: #223a5e;
+				font-family:
+					'Pretendard',
+					system-ui,
+					-apple-system,
+					'Apple SD Gothic Neo',
+					'Malgun Gothic',
+					'Noto Sans KR',
+					sans-serif;
+				text-align: center;
+				word-break: keep-all;
+			}
+			h1 {
+				margin: 0;
+				font-size: 1.375rem;
+			}
+			p {
+				margin: 0;
+				color: #55688a;
+				font-size: 0.9375rem;
+			}
+			button {
+				min-height: 48px;
+				margin-top: 12px;
+				padding: 0 24px;
+				background: #4ec7bc;
+				border: none;
+				border-radius: 10px;
+				color: #14304f;
+				font: inherit;
+				font-weight: 600;
+				cursor: pointer;
+			}
+		</style>
+	</head>
+	<body>
+		<img src="/icons/icon-192.png" alt="" width="96" height="96" />
+		<h1>연결되지 않았습니다</h1>
+		<p>인터넷에 연결되면 자동으로 다시 엽니다.</p>
+		<button onclick="location.reload()">다시 시도</button>
+		<script>
+			// 연결 표시가 먼저 켜지고 실제 연결은 늦을 수 있어, 서버에 닿을 때만 다시 연다.
+			const check = () =>
+				fetch('/robots.txt', { cache: 'no-store' }).then(
+					() => location.reload(),
+					() => {}
+				);
+			addEventListener('online', check);
+			setInterval(check, 5000);
+		</script>
+	</body>
+</html>

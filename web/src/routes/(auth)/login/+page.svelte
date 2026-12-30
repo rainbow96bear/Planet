@@ -13,6 +13,11 @@
 
 	{#if data.error === 'disabled'}
 		<p class="alert" role="alert">이용이 정지된 계정입니다.</p>
+	{:else if data.error === 'state'}
+		<p class="alert" role="alert">
+			로그인을 시작한 화면으로 돌아오지 않았습니다. 여기서 다시 로그인하거나, 홈 화면의 Planet을
+			다시 열어 주세요.
+		</p>
 	{:else if data.error}
 		<p class="alert" role="alert">로그인하지 못했습니다. 다시 시도해 주세요.</p>
 	{/if}
