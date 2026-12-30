@@ -108,8 +108,7 @@
 		try {
 			// 가입 요청 하나에 이미지까지 함께 전송 (multipart/form-data)
 			await createOAuthUser({ username, nickname, agreeTerms, agreePrivacy }, profileImageFile);
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()한 경로에 쿼리만 덧붙임
-			await goto(`${resolve('/login')}?joined=1`);
+			await goto(resolve('/'), { invalidateAll: true });
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) {
 				error = '로그인 정보가 만료됐습니다. 처음부터 다시 로그인해 주세요.';

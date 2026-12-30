@@ -35,6 +35,10 @@ type UpdateProfileResponse struct {
 	Nickname string `json:"nickname"`
 }
 
+type DeleteAccountRequest struct {
+	Username string `json:"username" binding:"required"`
+}
+
 type UploadProfileImageRequest struct {
 	UserID string         `json:"-"`
 	Image  *storage.Image `json:"-"`

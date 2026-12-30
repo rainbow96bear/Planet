@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"database/sql"
 	"planet/internal/model"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ type UserRepository interface {
 	UpdateProfileImage(tx *gorm.DB, userID string, avatarURL string) error
 	SearchByKeyword(q string) ([]*model.User, error)
 	UpdateLastLogin(userID string, loginAt time.Time) error
+	// DeleteAccount는 사용자와 그 사람이 남긴 모든 데이터를 지운다. 되돌릴 수 없다.
+	DeleteAccount(tx *gorm.DB, userID string) error
 }
 
 type userRepository struct {
@@ -100,6 +103,27 @@ func (r *userRepository) UpdateLastLogin(userID string, loginAt time.Time) error
 		Where("id = ?", userID).
 		Update("last_login_at", loginAt).
 		Error
+}
+
+func (r *userRepository) DeleteAccount(tx *gorm.DB, userID string) error {
+	// 사용자 행을 먼저 잠가, 지우는 동안 새 일정이 추가되지 않게 한다.
+	// 새 테이블이 사용자나 일정을 참조하면 여기에도 추가해야 한다.
+	const userEvents = "SELECT id FROM events WHERE user_id = @id"
+	for _, query := range []string{
+		"SELECT 1 FROM users WHERE id = @id FOR UPDATE",
+		"DELETE FROM sessions WHERE user_id = @id",
+		"DELETE FROM orbits WHERE orbiter_id = @id OR orbited_id = @id",
+		"DELETE FROM notifications WHERE receiver_id = @id OR actor_id = @id OR target_id IN (" + userEvents + ")",
+		"DELETE FROM reactions WHERE user_id = @id OR event_id IN (" + userEvents + ")",
+		"DELETE FROM feeds WHERE actor_id = @id OR event_id IN (" + userEvents + ")",
+		"DELETE FROM events WHERE user_id = @id",
+		"DELETE FROM users WHERE id = @id",
+	} {
+		if err := r.getDB(tx).Exec(query, sql.Named("id", userID)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *userRepository) SearchByKeyword(q string) ([]*model.User, error) {

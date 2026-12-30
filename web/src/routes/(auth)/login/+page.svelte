@@ -11,9 +11,9 @@
 	<h1 class="page-title">로그인</h1>
 	<p class="hint">일정을 기록하고, 보여주고 싶은 사람에게만 공유하세요.</p>
 
-	{#if data.joined}
-		<p class="alert success" role="status">가입을 마쳤습니다. 한 번 더 로그인해 주세요.</p>
-	{:else if data.failed}
+	{#if data.error === 'disabled'}
+		<p class="alert" role="alert">이용이 정지된 계정입니다.</p>
+	{:else if data.error}
 		<p class="alert" role="alert">로그인하지 못했습니다. 다시 시도해 주세요.</p>
 	{/if}
 

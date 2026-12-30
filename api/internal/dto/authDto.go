@@ -37,11 +37,10 @@ type CreateOAuthUserRequest struct {
 	ProfileImage *storage.Image `json:"-"`
 }
 
-type CreateOAuthUserResponse struct {
-	ID        string    `json:"id"`
-	Username  string    `json:"username"`
-	Nickname  string    `json:"nickname"`
-	CreatedAt time.Time `json:"createdAt"`
+// SessionTokens는 로그인에 성공했을 때 주는 토큰이다. 웹 서버가 쿠키에 담고 브라우저에는 넘기지 않는다.
+type SessionTokens struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
 }
 
 type CheckUsernameRequest struct {
@@ -59,10 +58,8 @@ type LoginRequest struct {
 }
 
 type LoginResponse struct {
-	Username     string `json:"username"`
-	Nickname     string `json:"nickname"`
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+	Username string `json:"username"`
+	SessionTokens
 }
 
 type OauthLoginRequest struct {
@@ -72,19 +69,7 @@ type OauthLoginRequest struct {
 }
 
 type OauthLoginResponse struct {
-	IsNewUser    bool   `json:"is_new_user"`
-	TempToken    string `json:"temp_token,omitempty"`    // 신규 유저만
-	Username     string `json:"username,omitempty"`      // 기존 유저만
-	Nickname     string `json:"nickname,omitempty"`      // 기존 유저만
-	AccessToken  string `json:"access_token,omitempty"`  // 기존 유저만
-	RefreshToken string `json:"refresh_token,omitempty"` // 기존 유저만
-}
-
-type RefreshRequest struct {
-	RefreshToken string
-}
-
-type RefreshResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+	IsNewUser      bool   `json:"is_new_user"`
+	TempToken      string `json:"temp_token,omitempty"` // 신규 유저만
+	*SessionTokens        // 기존 유저만
 }

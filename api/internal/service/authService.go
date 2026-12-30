@@ -20,15 +20,32 @@ import (
 var (
 	ErrNameTaken        = errors.New("이미 사용 중인 아이디 또는 닉네임입니다")
 	ErrInvalidTempToken = errors.New("로그인 정보가 만료됐습니다")
+	ErrInvalidSession   = errors.New("로그인이 만료됐습니다")
+	ErrAccountDisabled  = errors.New("이용이 정지된 계정입니다")
+	ErrBadCredentials   = errors.New("아이디 또는 비밀번호가 올바르지 않습니다")
+	ErrTooManyAttempts  = errors.New("로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요")
+)
+
+const (
+	// sessionTTL 동안 한 번도 접속하지 않으면 로그인이 풀린다. 접속하면 다시 늘어난다.
+	sessionTTL = 30 * 24 * time.Hour
+	// 접속할 때마다 쓰지 않도록, 늘어날 기간이 이보다 길 때만 갱신한다.
+	sessionExtendStep = 24 * time.Hour
+
+	maxLoginAttempts   = 5
+	loginAttemptWindow = 15 * time.Minute
 )
 
 type AuthService interface {
 	CreateUser(*dto.CreateUserRequest) (*dto.CreateUserResponse, error)
-	CreateOAuthUser(*dto.CreateOAuthUserRequest) (*dto.CreateOAuthUserResponse, error)
+	CreateOAuthUser(*dto.CreateOAuthUserRequest) (*dto.SessionTokens, error)
 	IsUsernameAvailable(*dto.CheckUsernameRequest) (*dto.CheckUsernameResponse, error)
 	Login(*dto.LoginRequest) (*dto.LoginResponse, error)
 	OauthLogin(context.Context, *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error)
-	Refresh(*dto.RefreshRequest) (*dto.RefreshResponse, error)
+	// Refresh는 세션이 살아 있으면 새 access token을 준다.
+	Refresh(refreshToken string) (*dto.SessionTokens, error)
+	// Logout은 이 기기의 세션을 없앤다. 이미 없으면 아무 일도 하지 않는다.
+	Logout(refreshToken string) error
 }
 
 type authService struct {
@@ -36,14 +53,18 @@ type authService struct {
 	userRepo    repository.UserRepository
 	fileStorage storage.FileStorage
 	oauth       oauth.Verifier
+	sessionRepo repository.SessionRepository
+	attempts    *pkg.Attempts
 }
 
-func NewAuthService(db *gorm.DB, userRepo repository.UserRepository, fileStorage storage.FileStorage, oauthVerifier oauth.Verifier) AuthService {
+func NewAuthService(db *gorm.DB, userRepo repository.UserRepository, fileStorage storage.FileStorage, oauthVerifier oauth.Verifier, sessionRepo repository.SessionRepository) AuthService {
 	return &authService{
 		db:          db,
 		userRepo:    userRepo,
 		fileStorage: fileStorage,
 		oauth:       oauthVerifier,
+		sessionRepo: sessionRepo,
+		attempts:    pkg.NewAttempts(maxLoginAttempts, loginAttemptWindow),
 	}
 }
 
@@ -101,7 +122,7 @@ func (s *authService) CreateUser(req *dto.CreateUserRequest) (*dto.CreateUserRes
 	}, nil
 }
 
-func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.CreateOAuthUserResponse, error) {
+func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.SessionTokens, error) {
 	if !req.AgreeTerms {
 		return nil, errors.New("terms agreement is required")
 	}
@@ -136,6 +157,10 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 		return s.userRepo.CreateUser(tx, user)
 	}); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			// 이미 가입한 소셜 계정이면 이름을 바꿔도 소용없으므로 다시 로그인하게 한다.
+			if _, err := s.userRepo.FindByProviderInfo(claims.Provider, claims.ProviderID); err == nil {
+				return nil, ErrInvalidTempToken
+			}
 			return nil, ErrNameTaken
 		}
 		slog.Error("failed to create oauth user", "username", req.Username, "provider", claims.Provider, "error", err)
@@ -147,12 +172,7 @@ func (s *authService) CreateOAuthUser(req *dto.CreateOAuthUserRequest) (*dto.Cre
 	// 이미지 업로드는 DB 트랜잭션 밖에서 best-effort로 처리 (실패해도 가입은 유지)
 	s.attachProfileImageBestEffort(user, req.ProfileImage)
 
-	return &dto.CreateOAuthUserResponse{
-		ID:        user.ID,
-		Username:  user.Username,
-		Nickname:  user.Nickname,
-		CreatedAt: user.CreatedAt,
-	}, nil
+	return s.startSession(user)
 }
 
 // attachProfileImageBestEffort는 이미지가 있으면 업로드해서 유저의 ProfileImage를 갱신한다.
@@ -197,47 +217,33 @@ func (s *authService) IsUsernameAvailable(req *dto.CheckUsernameRequest) (*dto.C
 }
 
 func (s *authService) Login(req *dto.LoginRequest) (*dto.LoginResponse, error) {
+	if !s.attempts.Take(req.Username) {
+		slog.Warn("login blocked: too many attempts", "username", req.Username)
+		return nil, ErrTooManyAttempts
+	}
+
 	user, err := s.userRepo.FindByUsername(req.Username)
-	if err != nil {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		slog.Warn("login failed: user not found", "username", req.Username)
-		return nil, errors.New("user not found")
+		return nil, ErrBadCredentials
+	}
+	if err != nil {
+		slog.Error("login failed: user lookup", "username", req.Username, "error", err)
+		return nil, err
 	}
 
-	if user.UserStatus != model.UserStatusActive {
-		slog.Warn("login failed: inactive account", "user_id", user.ID, "status", user.UserStatus)
-		return nil, errors.New("account unavailable")
-	}
-
-	// 저장된 hash와 입력된 password 비교
+	// 비밀번호를 확인하기 전에는 계정이 정지됐는지 알려주지 않는다.
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
 		slog.Warn("login failed: invalid password", "user_id", user.ID)
-		return nil, errors.New("invalid password")
+		return nil, ErrBadCredentials
 	}
+	s.attempts.Reset(req.Username)
 
-	now := time.Now()
-	if err := s.userRepo.UpdateLastLogin(user.ID, now); err != nil {
-		// 로그인을 실패시키진 않고 로그만 남긴다
-		slog.Warn("failed to update last login", "user_id", user.ID, "error", err)
-	}
-
-	accessToken, err := pkg.GenerateAccessToken(user.ID, user.Username)
+	tokens, err := s.startSession(&user)
 	if err != nil {
-		slog.Error("access token generation failed", "user_id", user.ID, "error", err)
 		return nil, err
 	}
-	refreshToken, err := pkg.GenerateRefreshToken(user.ID, user.Username)
-	if err != nil {
-		slog.Error("refresh token generation failed", "user_id", user.ID, "error", err)
-		return nil, err
-	}
-
-	slog.Info("login success", "user_id", user.ID, "username", user.Username)
-
-	return &dto.LoginResponse{
-		Username:     user.Username,
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-	}, nil
+	return &dto.LoginResponse{Username: user.Username, SessionTokens: *tokens}, nil
 }
 
 // OauthLogin은 인가 코드를 제공자에게 확인해 얻은 ID로만 사용자를 찾는다.
@@ -268,63 +274,95 @@ func (s *authService) OauthLogin(ctx context.Context, req *dto.OauthLoginRequest
 		return nil, err
 	}
 
+	tokens, err := s.startSession(user)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.OauthLoginResponse{SessionTokens: tokens}, nil
+}
+
+// startSession은 로그인에 성공한 사용자의 세션을 만든다. 모든 로그인 방법이 여기를 거친다.
+func (s *authService) startSession(user *model.User) (*dto.SessionTokens, error) {
 	if user.UserStatus != model.UserStatusActive {
-		slog.Warn("oauth login failed: inactive account", "user_id", user.ID, "status", user.UserStatus)
-		return nil, errors.New("account unavailable")
+		slog.Warn("login refused: inactive account", "user_id", user.ID, "status", user.UserStatus)
+		return nil, ErrAccountDisabled
 	}
 
-	// 기존 유저면 JWT 발급
+	refreshToken, err := pkg.GenerateRefreshToken()
+	if err != nil {
+		slog.Error("refresh token generation failed", "user_id", user.ID, "error", err)
+		return nil, err
+	}
+	now := time.Now()
+	if err := s.sessionRepo.Create(&model.Session{
+		UserID:    user.ID,
+		TokenHash: pkg.HashRefreshToken(refreshToken),
+		ExpiresAt: now.Add(sessionTTL),
+	}); err != nil {
+		slog.Error("failed to create session", "user_id", user.ID, "error", err)
+		return nil, err
+	}
+
+	// 아래 두 작업은 실패해도 로그인에는 영향이 없다.
+	if err := s.sessionRepo.DeleteExpired(user.ID); err != nil {
+		slog.Warn("failed to delete expired sessions", "user_id", user.ID, "error", err)
+	}
+	if err := s.userRepo.UpdateLastLogin(user.ID, now); err != nil {
+		slog.Warn("failed to update last login", "user_id", user.ID, "error", err)
+	}
+
+	slog.Info("login success", "user_id", user.ID, "provider", user.Provider)
+	return s.issueTokens(user, refreshToken)
+}
+
+func (s *authService) issueTokens(user *model.User, refreshToken string) (*dto.SessionTokens, error) {
 	accessToken, err := pkg.GenerateAccessToken(user.ID, user.Username)
 	if err != nil {
 		slog.Error("access token generation failed", "user_id", user.ID, "error", err)
 		return nil, err
 	}
-	refreshToken, err := pkg.GenerateRefreshToken(user.ID, user.Username)
-	if err != nil {
-		slog.Error("refresh token generation failed", "user_id", user.ID, "error", err)
-		return nil, err
-	}
-
-	slog.Info("oauth login success", "user_id", user.ID, "username", user.Username, "provider", req.Provider)
-
-	return &dto.OauthLoginResponse{
-		IsNewUser:    false,
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-	}, nil
+	return &dto.SessionTokens{AccessToken: accessToken, RefreshToken: refreshToken}, nil
 }
 
-func (s *authService) Refresh(req *dto.RefreshRequest) (*dto.RefreshResponse, error) {
-	claims, err := pkg.ParseRefreshToken(req.RefreshToken)
+func (s *authService) Refresh(refreshToken string) (*dto.SessionTokens, error) {
+	session, err := s.sessionRepo.FindActive(pkg.HashRefreshToken(refreshToken))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrInvalidSession
+	}
 	if err != nil {
-		slog.Warn("refresh failed: invalid refresh token", "error", err)
+		slog.Error("refresh failed: session lookup", "error", err)
 		return nil, err
 	}
 
-	userid := claims.UserID
-	username := claims.Username
-	if _, err := s.userRepo.FindByUsername(username); err != nil {
-		slog.Warn("refresh failed: user not found", "username", username)
-		return nil, errors.New("user not found")
+	user, err := s.userRepo.FindByUserId(session.UserID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrInvalidSession
 	}
-
-	accessToken, err := pkg.GenerateAccessToken(userid, username)
 	if err != nil {
-		slog.Error("access token generation failed", "user_id", userid, "error", err)
-		return nil, err
-	}
-	refreshToken, err := pkg.GenerateRefreshToken(userid, username)
-	if err != nil {
-		slog.Error("refresh token generation failed", "user_id", userid, "error", err)
+		slog.Error("refresh failed: user lookup", "user_id", session.UserID, "error", err)
 		return nil, err
 	}
 
-	slog.Info("token refreshed", "user_id", userid, "username", username)
+	if user.UserStatus != model.UserStatusActive {
+		slog.Warn("refresh refused: inactive account", "user_id", user.ID, "status", user.UserStatus)
+		if err := s.sessionRepo.DeleteByUser(user.ID); err != nil {
+			slog.Error("failed to delete sessions of inactive account", "user_id", user.ID, "error", err)
+		}
+		return nil, ErrInvalidSession
+	}
 
-	return &dto.RefreshResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-	}, nil
+	if expiresAt := time.Now().Add(sessionTTL); expiresAt.Sub(session.ExpiresAt) > sessionExtendStep {
+		if err := s.sessionRepo.Extend(session.ID, expiresAt); err != nil {
+			slog.Warn("failed to extend session", "user_id", user.ID, "error", err)
+		}
+	}
+	return s.issueTokens(&user, refreshToken)
+}
+
+func (s *authService) Logout(refreshToken string) error {
+	err := s.sessionRepo.DeleteByToken(pkg.HashRefreshToken(refreshToken))
+	if err != nil {
+		slog.Error("logout failed", "error", err)
+	}
+	return err
 }

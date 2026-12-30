@@ -22,6 +22,10 @@ export const updateProfile = async (userid: string, body: UpdateProfileRequest):
 	await request(`/users/${userid}`, { method: 'PATCH', json: body });
 };
 
+// 계정과 모든 데이터를 지운다. 되돌릴 수 없다.
+export const deleteAccount = (username: string) =>
+	request('/me', { method: 'DELETE', json: { username } });
+
 export const uploadProfileImage = (userid: string, file: File) => {
 	const form = new FormData();
 	form.append('profile_image', file);

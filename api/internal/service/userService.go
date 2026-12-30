@@ -17,6 +17,8 @@ type UserService interface {
 	UpdateProfile(*dto.UpdateProfileRequest) (*dto.UpdateProfileResponse, error)
 	UploadProfileImage(*dto.UploadProfileImageRequest) (*dto.UploadProfileImageResponse, error)
 	DeleteProfileImage(userID string) error
+	// DeleteAccount는 계정과 모든 데이터를 지운다. 실수를 막기 위해 아이디를 한 번 더 받는다.
+	DeleteAccount(userID, confirmUsername string) error
 }
 
 type userService struct {
@@ -64,6 +66,9 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 
 func (s *userService) GetMe(userID string) (*dto.GetProfileResponse, error) {
 	user, err := s.userRepo.FindByUserId(userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrUserNotFound
+	}
 	if err != nil {
 		slog.Error("failed to fetch current user", "user_id", userID, "error", err)
 		return nil, err
@@ -219,5 +224,38 @@ func (s *userService) DeleteProfileImage(userID string) error {
 
 	slog.Info("profile image deleted", "user_id", userID)
 
+	return nil
+}
+
+// ErrConfirmMismatch는 탈퇴 확인용 아이디가 다를 때 반환한다.
+var ErrConfirmMismatch = errors.New("아이디가 일치하지 않습니다")
+
+func (s *userService) DeleteAccount(userID, confirmUsername string) error {
+	user, err := s.userRepo.FindByUserId(userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // 이미 삭제됨
+	}
+	if err != nil {
+		slog.Error("failed to fetch user for account deletion", "user_id", userID, "error", err)
+		return err
+	}
+	if user.Username != confirmUsername {
+		return ErrConfirmMismatch
+	}
+
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		return s.userRepo.DeleteAccount(tx, userID)
+	}); err != nil {
+		slog.Error("failed to delete account", "user_id", userID, "error", err)
+		return err
+	}
+
+	// 파일은 되돌릴 수 없으므로 DB 삭제가 확정된 뒤에 지운다.
+	if user.ProfileImage != "" {
+		if err := s.fileStorage.Delete(user.ProfileImage); err != nil {
+			slog.Error("failed to delete profile image of deleted account", "url", user.ProfileImage, "error", err)
+		}
+	}
+	slog.Info("account deleted", "user_id", userID)
 	return nil
 }

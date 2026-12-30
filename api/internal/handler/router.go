@@ -8,6 +8,7 @@ import (
 
 func RegisterRoutes(
 	r *gin.Engine,
+	passwordLogin bool,
 	authHandler AuthHandler,
 	eventHandler EventHandler,
 	userHandler UserHandler,
@@ -24,10 +25,13 @@ func RegisterRoutes(
 		{
 			auth.GET("/check", authHandler.CheckUsername)
 			auth.POST("/refresh", authHandler.Refresh)
-			auth.POST("/signup", authHandler.CreateUser)
+			auth.POST("/logout", authHandler.Logout)
 			auth.POST("/signup/oauth", authHandler.CreateOAuthUser)
-			auth.POST("/login", authHandler.Login)
 			auth.POST("/login/oauth", authHandler.OauthLogin)
+			if passwordLogin {
+				auth.POST("/signup", authHandler.CreateUser)
+				auth.POST("/login", authHandler.Login)
+			}
 		}
 
 		events := v1.Group("/events")
@@ -47,6 +51,7 @@ func RegisterRoutes(
 		me.Use(middleware.AuthMiddleware())
 		{
 			me.GET("", userHandler.GetMe)
+			me.DELETE("", userHandler.DeleteAccount)
 			me.GET("/orbit-events", eventHandler.GetOrbitEventsByMonth)
 		}
 

@@ -1,6 +1,10 @@
 package pkg
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"planet/internal/config"
 	"time"
@@ -9,9 +13,8 @@ import (
 )
 
 var (
-	accessTokenSecret  []byte
-	refreshTokenSecret []byte
-	tempTokenSecret    []byte
+	accessTokenSecret []byte
+	tempTokenSecret   []byte
 )
 
 type TokenClaims struct {
@@ -29,34 +32,37 @@ type TempTokenClaims struct {
 
 func InitToken(cfg *config.Config) {
 	accessTokenSecret = []byte(cfg.Token.AccessTokenSecret)
-	refreshTokenSecret = []byte(cfg.Token.RefreshTokenSecret)
 	tempTokenSecret = []byte(cfg.Token.TempTokenSecret)
 }
 
-// Access Token 생성 (1시간)
+// AccessTokenTTL은 로그아웃·정지·탈퇴가 늦어도 언제까지 반영되는지를 정한다.
+// 이미 발급한 access token은 취소할 수 없으므로 짧게 둔다.
+const AccessTokenTTL = 15 * time.Minute
+
 func GenerateAccessToken(userid, username string) (string, error) {
 	claims := TokenClaims{
 		UserID:   userid,
 		Username: username,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(AccessTokenTTL)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(accessTokenSecret)
 }
 
-// Refresh Token 생성 (7일)
-func GenerateRefreshToken(userid, username string) (string, error) {
-	claims := TokenClaims{
-		UserID:   userid,
-		Username: username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * 24 * 7)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-		},
+// GenerateRefreshToken은 추측할 수 없는 임의의 값을 만든다. 유효한지는 DB의 세션으로 확인한다.
+func GenerateRefreshToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(refreshTokenSecret)
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func HashRefreshToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 // temp_token 생성
@@ -94,15 +100,6 @@ func parseToken(tokenString string, secret []byte, claims jwt.Claims) error {
 func ParseAccessToken(tokenString string) (*TokenClaims, error) {
 	claims := &TokenClaims{}
 	if err := parseToken(tokenString, accessTokenSecret, claims); err != nil {
-		return nil, err
-	}
-	return claims, nil
-}
-
-// Refresh Token 파싱 → 토큰 재발급 시 사용
-func ParseRefreshToken(tokenString string) (*TokenClaims, error) {
-	claims := &TokenClaims{}
-	if err := parseToken(tokenString, refreshTokenSecret, claims); err != nil {
 		return nil, err
 	}
 	return claims, nil

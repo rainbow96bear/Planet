@@ -26,6 +26,8 @@ type OAuthConfig struct {
 type AppConfig struct {
 	Port string
 	Env  string
+	// PasswordLogin은 아이디·비밀번호 가입과 로그인을 연다. 화면에서 쓰지 않는 개발용이라 기본은 꺼짐이다.
+	PasswordLogin bool
 }
 
 type DBConfig struct {
@@ -38,9 +40,8 @@ type DBConfig struct {
 }
 
 type TokenConfig struct {
-	AccessTokenSecret  string
-	RefreshTokenSecret string
-	TempTokenSecret    string
+	AccessTokenSecret string
+	TempTokenSecret   string
 }
 
 func (d DBConfig) DSN() string {
@@ -67,10 +68,6 @@ func Load() (*Config, error) {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	refreshSecret, err := requiredEnv("REFRESH_TOKEN_SECRET")
-	if err != nil {
-		errs = append(errs, err)
-	}
 	tempSecret, err := requiredEnv("TEMP_TOKEN_SECRET")
 	if err != nil {
 		errs = append(errs, err)
@@ -81,8 +78,9 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		App: AppConfig{
-			Port: getEnv("PORT", "8080"),
-			Env:  getEnv("APP_ENV", "development"),
+			Port:          getEnv("PORT", "8080"),
+			Env:           getEnv("APP_ENV", "development"),
+			PasswordLogin: getEnv("PASSWORD_LOGIN", "false") == "true",
 		},
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
@@ -93,9 +91,8 @@ func Load() (*Config, error) {
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
 		},
 		Token: TokenConfig{
-			AccessTokenSecret:  accessSecret,
-			RefreshTokenSecret: refreshSecret,
-			TempTokenSecret:    tempSecret,
+			AccessTokenSecret: accessSecret,
+			TempTokenSecret:   tempSecret,
 		},
 		// 비어 있으면 서버는 뜨지만 해당 제공자의 로그인은 거부된다.
 		Kakao: OAuthConfig{

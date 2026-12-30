@@ -67,6 +67,7 @@ export async function handleOAuthCallback(
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ provider, code, state })
 	}).catch(() => null);
+	if (res?.status === 403) redirect(302, '/login?error=disabled');
 	if (!res?.ok) redirect(302, '/login?error=oauth');
 	const data = await res.json();
 
