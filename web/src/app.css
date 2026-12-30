@@ -397,6 +397,13 @@ img {
 	border-radius: var(--radius-md);
 	font-size: 0.9375rem;
 }
+select.input {
+	padding-right: 40px;
+	appearance: none;
+	background: var(--surface)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%2355688a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E")
+		no-repeat right 12px center;
+}
 .input::placeholder {
 	color: var(--text-muted);
 }

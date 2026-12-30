@@ -23,6 +23,7 @@ type reactionService struct {
 	reactionRepo     repository.ReactionRepository
 	eventRepo        repository.EventRepository
 	notificationRepo repository.NotificationRepository
+	pusher           Pusher
 }
 
 func NewReactionService(
@@ -30,12 +31,14 @@ func NewReactionService(
 	reactionRepo repository.ReactionRepository,
 	eventRepo repository.EventRepository,
 	notificationRepo repository.NotificationRepository,
+	pusher Pusher,
 ) ReactionService {
 	return &reactionService{
 		db:               db,
 		reactionRepo:     reactionRepo,
 		eventRepo:        eventRepo,
 		notificationRepo: notificationRepo,
+		pusher:           pusher,
 	}
 }
 
@@ -98,8 +101,13 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 		}
 		return nil
 	})
-
-	return response, err
+	if err != nil {
+		return nil, err
+	}
+	if event.UserID != req.UserID {
+		s.pusher.PushFrom(event.UserID, req.UserID, model.NotificationTypeReaction)
+	}
+	return response, nil
 }
 
 func (s *reactionService) RemoveReaction(req *dto.RemoveReactionRequest) error {

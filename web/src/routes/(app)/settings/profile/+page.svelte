@@ -151,6 +151,12 @@
 		</button>
 	</form>
 
+	<a class="card link" href={resolve('/settings/notifications')}>
+		<Icon name="bell" />
+		<span class="field-label">알림 설정</span>
+		<Icon name="right" size={18} />
+	</a>
+
 	<div class="install"><InstallCard /></div>
 
 	<div class="account">
@@ -186,6 +192,22 @@
 	}
 	.off {
 		opacity: 0.5;
+	}
+	.link {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-height: 56px;
+		margin-top: var(--space-md);
+		padding: 0 var(--space-md);
+		color: var(--text-secondary);
+	}
+	.link:hover {
+		background: var(--surface-hover);
+	}
+	.link .field-label {
+		flex: 1;
+		color: var(--text-primary);
 	}
 	.install {
 		margin-top: var(--space-md);

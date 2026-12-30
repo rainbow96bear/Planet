@@ -16,6 +16,9 @@ type EventRepository interface {
 	GetVisibleEvent(eventID, viewerID string) (*model.Event, error)
 	GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error)
 	GetOrbitEventsByMonth(orbiterID string, year, month int) ([]*dto.OrbitEventResponse, error)
+	// ClaimDueReminders는 알릴 시각이 된 일정을 꺼내며 RemindAt을 비운다.
+	// 서버가 여러 대여도 같은 알림을 두 번 꺼내지 않는다.
+	ClaimDueReminders(tx *gorm.DB, now time.Time, limit int) ([]*model.Event, error)
 	// SetCompletion은 완료 여부를 바꾼다. 이미 같은 값이면 false를 반환한다.
 	SetCompletion(tx *gorm.DB, eventID string, completed bool) (changed bool, err error)
 }
@@ -49,12 +52,12 @@ func (r *eventRepository) CreateEvent(tx *gorm.DB, event *model.Event) error {
 	return r.getDB(tx).Create(event).Error
 }
 
-// UpdateEvent는 Title/Description/StartAt/EndAt/Visibility만 갱신한다.
+// UpdateEvent는 사용자가 화면에서 고치는 값과 알림 시각만 갱신한다.
 // UserID/IsCompleted/DeletedAt 등은 이 경로로 바뀌지 않도록 Select로 컬럼을 한정한다.
 func (r *eventRepository) UpdateEvent(tx *gorm.DB, event *model.Event) error {
 	return r.getDB(tx).Model(&model.Event{}).
 		Where("id = ?", event.ID).
-		Select("Title", "Description", "StartAt", "EndAt", "Visibility").
+		Select("Title", "Description", "StartAt", "EndAt", "Visibility", "RemindBefore", "RemindAt").
 		Updates(event).Error
 }
 
@@ -136,6 +139,21 @@ func (r *eventRepository) GetOrbitEventsByMonth(orbiterID string, year, month in
 		Scan(&result).Error
 
 	return result, err
+}
+
+func (r *eventRepository) ClaimDueReminders(tx *gorm.DB, now time.Time, limit int) ([]*model.Event, error) {
+	var events []*model.Event
+	err := r.getDB(tx).Raw(`
+		UPDATE events SET remind_at = NULL
+		WHERE id IN (
+			SELECT id FROM events
+			WHERE remind_at <= ? AND deleted_at IS NULL
+			ORDER BY remind_at
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING *`, now, limit).Scan(&events).Error
+	return events, err
 }
 
 func (r *eventRepository) SetCompletion(tx *gorm.DB, eventID string, completed bool) (bool, error) {

@@ -12,10 +12,15 @@
 
 	let calendar = $state<Calendar>();
 
-	// 하단 메뉴의 "추가"는 /?new=1로 온다. 새로고침해도 다시 열리지 않도록 주소에서 지운다.
+	// 하단 메뉴의 "추가"는 /?new=1, 일정 알림은 /?date=2026-12-30으로 온다.
+	// 새로고침해도 다시 적용되지 않도록 주소에서 지운다.
 	$effect(() => {
-		if (calendar && page.url.searchParams.has('new')) {
-			calendar.openNew();
+		if (!calendar) return;
+		const { searchParams } = page.url;
+		const [, year, month, day] = searchParams.get('date')?.match(/^(\d{4})-(\d\d)-(\d\d)$/) ?? [];
+		if (year) calendar.select(new Date(Number(year), Number(month) - 1, Number(day)));
+		if (searchParams.has('new')) calendar.openNew();
+		if (searchParams.has('new') || searchParams.has('date')) {
 			goto(resolve('/'), { replaceState: true, noScroll: true, keepFocus: true });
 		}
 	});

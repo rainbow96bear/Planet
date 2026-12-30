@@ -6,6 +6,7 @@ import (
 	"planet/internal/dto"
 	"planet/internal/model"
 	"planet/internal/repository"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -21,10 +22,11 @@ type EventService interface {
 }
 
 type eventService struct {
-	db           *gorm.DB
-	eventRepo    repository.EventRepository
-	feedRepo     repository.FeedRepository
-	reactionRepo repository.ReactionRepository
+	db               *gorm.DB
+	eventRepo        repository.EventRepository
+	feedRepo         repository.FeedRepository
+	reactionRepo     repository.ReactionRepository
+	notificationRepo repository.NotificationRepository
 }
 
 func NewEventService(
@@ -32,12 +34,14 @@ func NewEventService(
 	eventRepo repository.EventRepository,
 	feedRepo repository.FeedRepository,
 	reactionRepo repository.ReactionRepository,
+	notificationRepo repository.NotificationRepository,
 ) EventService {
 	return &eventService{
-		db:           db,
-		eventRepo:    eventRepo,
-		feedRepo:     feedRepo,
-		reactionRepo: reactionRepo,
+		db:               db,
+		eventRepo:        eventRepo,
+		feedRepo:         feedRepo,
+		reactionRepo:     reactionRepo,
+		notificationRepo: notificationRepo,
 	}
 }
 
@@ -48,12 +52,14 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 	}
 
 	event := &model.Event{
-		UserID:      req.UserID,
-		Title:       req.Title,
-		Description: req.Description,
-		StartAt:     req.StartAt,
-		EndAt:       req.EndAt,
-		Visibility:  req.Visibility,
+		UserID:       req.UserID,
+		Title:        req.Title,
+		Description:  req.Description,
+		StartAt:      req.StartAt,
+		EndAt:        req.EndAt,
+		Visibility:   req.Visibility,
+		RemindBefore: req.RemindBefore,
+		RemindAt:     nextReminder(req.StartAt, req.RemindBefore, time.Now()),
 	}
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
@@ -81,13 +87,14 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 	slog.Info("event created", "event_id", event.ID, "user_id", req.UserID, "visibility", event.Visibility)
 
 	return &dto.CreateEventResponse{
-		ID:          event.ID,
-		Title:       event.Title,
-		Description: event.Description,
-		StartAt:     event.StartAt,
-		EndAt:       event.EndAt,
-		IsCompleted: event.IsCompleted,
-		Visibility:  event.Visibility,
+		ID:           event.ID,
+		Title:        event.Title,
+		Description:  event.Description,
+		StartAt:      event.StartAt,
+		EndAt:        event.EndAt,
+		IsCompleted:  event.IsCompleted,
+		Visibility:   event.Visibility,
+		RemindBefore: event.RemindBefore,
 	}, nil
 }
 
@@ -118,6 +125,11 @@ func (s *eventService) DeleteEvent(req *dto.DeleteEventRequest) error {
 
 		if err := s.reactionRepo.DeleteByEventID(tx, req.ID); err != nil {
 			slog.Error("failed to delete reactions for event", "event_id", req.ID, "error", err)
+			return err
+		}
+
+		if err := s.notificationRepo.DeleteByEvent(tx, req.ID); err != nil {
+			slog.Error("failed to delete notifications for event", "event_id", req.ID, "error", err)
 			return err
 		}
 
@@ -154,6 +166,9 @@ func (s *eventService) GetEventsByMonth(req *dto.GetEventsByMonthRequest) ([]*dt
 			IsCompleted: event.IsCompleted,
 			Visibility:  event.Visibility,
 		}
+		if event.UserID == req.RequesterUserId {
+			result[i].RemindBefore = event.RemindBefore
+		}
 	}
 	return result, nil
 }
@@ -187,12 +202,14 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 	}
 
 	updated := &model.Event{
-		BaseModel:   existing.BaseModel,
-		Title:       req.Title,
-		Description: req.Description,
-		StartAt:     req.StartAt,
-		EndAt:       req.EndAt,
-		Visibility:  req.Visibility,
+		BaseModel:    existing.BaseModel,
+		Title:        req.Title,
+		Description:  req.Description,
+		StartAt:      req.StartAt,
+		EndAt:        req.EndAt,
+		Visibility:   req.Visibility,
+		RemindBefore: req.RemindBefore,
+		RemindAt:     nextReminder(req.StartAt, req.RemindBefore, time.Now()),
 	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -209,13 +226,14 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 	slog.Info("event updated", "event_id", req.ID, "user_id", req.UserID)
 
 	return &dto.UpdateEventResponse{
-		ID:          existing.ID,
-		Title:       updated.Title,
-		Description: updated.Description,
-		StartAt:     updated.StartAt,
-		EndAt:       updated.EndAt,
-		IsCompleted: existing.IsCompleted,
-		Visibility:  updated.Visibility,
+		ID:           existing.ID,
+		Title:        updated.Title,
+		Description:  updated.Description,
+		StartAt:      updated.StartAt,
+		EndAt:        updated.EndAt,
+		IsCompleted:  existing.IsCompleted,
+		Visibility:   updated.Visibility,
+		RemindBefore: updated.RemindBefore,
 	}, nil
 }
 

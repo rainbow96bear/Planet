@@ -3,6 +3,7 @@ package service
 import (
 	"log/slog"
 	"planet/internal/dto"
+	"planet/internal/model"
 	"planet/internal/repository"
 
 	"gorm.io/gorm"
@@ -18,17 +19,20 @@ type notificationService struct {
 	db               *gorm.DB
 	notificationRepo repository.NotificationRepository
 	userRepo         repository.UserRepository
+	eventRepo        repository.EventRepository
 }
 
 func NewNotificationService(
 	db *gorm.DB,
 	notificationRepo repository.NotificationRepository,
 	userRepo repository.UserRepository,
+	eventRepo repository.EventRepository,
 ) NotificationService {
 	return &notificationService{
 		db:               db,
 		notificationRepo: notificationRepo,
 		userRepo:         userRepo,
+		eventRepo:        eventRepo,
 	}
 }
 
@@ -52,7 +56,7 @@ func (s *notificationService) GetNotifications(receiverID string) ([]*dto.GetNot
 			)
 			continue
 		}
-		result = append(result, &dto.GetNotificationsResponse{
+		item := &dto.GetNotificationsResponse{
 			ID:                n.ID,
 			ActorID:           n.ActorID,
 			ActorUsername:     actor.Username,
@@ -61,7 +65,16 @@ func (s *notificationService) GetNotifications(receiverID string) ([]*dto.GetNot
 			Type:              string(n.Type),
 			IsRead:            n.IsRead,
 			CreatedAt:         n.CreatedAt,
-		})
+		}
+		if n.Type == model.NotificationTypeEventReminder {
+			event, err := s.eventRepo.GetEventByID(n.TargetID)
+			if err != nil {
+				slog.Warn("dropped notification: event not found", "notification_id", n.ID, "event_id", n.TargetID, "error", err)
+				continue
+			}
+			item.EventTitle, item.EventStartAt, item.EventEndAt = event.Title, &event.StartAt, &event.EndAt
+		}
+		result = append(result, item)
 	}
 	return result, nil
 }

@@ -32,6 +32,7 @@ func TestDeleteAccount(t *testing.T) {
 		events[name] = e.ID
 		create(&model.Feed{ActorID: u.ID, EventID: e.ID, Type: model.EventCreated})
 		create(&model.Session{UserID: u.ID, TokenHash: name, ExpiresAt: time.Now().Add(time.Hour)})
+		create(&model.PushSubscription{UserID: u.ID, Endpoint: name})
 	}
 	// 화면에서 지웠지만 DB에는 남아 있는 일정도 함께 없어져야 한다.
 	trashed := &model.Event{UserID: ids["leaver"], Title: "trashed", StartAt: time.Now(), EndAt: time.Now()}
@@ -59,7 +60,7 @@ func TestDeleteAccount(t *testing.T) {
 	for _, table := range []struct {
 		name string
 		want int64
-	}{{"users", 2}, {"events", 2}, {"feeds", 2}, {"sessions", 2}, {"orbits", 1}, {"reactions", 1}, {"notifications", 1}} {
+	}{{"users", 2}, {"events", 2}, {"feeds", 2}, {"sessions", 2}, {"push_subscriptions", 2}, {"orbits", 1}, {"reactions", 1}, {"notifications", 1}} {
 		var got int64
 		if err := db.Table(table.name).Count(&got).Error; err != nil {
 			t.Fatal(err)

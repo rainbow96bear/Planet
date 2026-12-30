@@ -33,6 +33,7 @@ type orbitService struct {
 	userRepo         repository.UserRepository
 	orbitRepo        repository.OrbitRepository
 	notificationRepo repository.NotificationRepository
+	pusher           Pusher
 }
 
 func NewOrbitService(
@@ -40,8 +41,9 @@ func NewOrbitService(
 	userRepo repository.UserRepository,
 	orbitRepo repository.OrbitRepository,
 	notificationRepo repository.NotificationRepository,
+	pusher Pusher,
 ) OrbitService {
-	return &orbitService{db: db, userRepo: userRepo, orbitRepo: orbitRepo, notificationRepo: notificationRepo}
+	return &orbitService{db: db, userRepo: userRepo, orbitRepo: orbitRepo, notificationRepo: notificationRepo, pusher: pusher}
 }
 
 func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, error) {
@@ -63,8 +65,9 @@ func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, e
 		status, notification = model.OrbitStatusPending, model.NotificationTypeOrbitRequested
 	}
 
+	var created bool
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		created, err := s.orbitRepo.Create(tx, &model.Orbit{
+		created, err = s.orbitRepo.Create(tx, &model.Orbit{
 			OrbiterID: req.OrbiterID,
 			OrbitedID: req.OrbitedID,
 			Status:    status,
@@ -81,6 +84,9 @@ func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, e
 	if err != nil {
 		slog.Error("enter orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
 		return nil, err
+	}
+	if created {
+		s.pusher.PushFrom(req.OrbitedID, req.OrbiterID, notification)
 	}
 	return &dto.OrbitStatusResponse{OrbitStatus: status}, nil
 }
@@ -100,10 +106,14 @@ func (s *orbitService) Accept(req *dto.OrbitRequest) error {
 		}
 		return s.notify(tx, req.OrbiterID, req.OrbitedID, model.NotificationTypeOrbitAccepted)
 	})
-	if err != nil && !errors.Is(err, ErrOrbitRequestNotFound) {
-		slog.Error("accept orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
+	if err != nil {
+		if !errors.Is(err, ErrOrbitRequestNotFound) {
+			slog.Error("accept orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
+		}
+		return err
 	}
-	return err
+	s.pusher.PushFrom(req.OrbiterID, req.OrbitedID, model.NotificationTypeOrbitAccepted)
+	return nil
 }
 
 func (s *orbitService) Remove(req *dto.OrbitRequest) error {

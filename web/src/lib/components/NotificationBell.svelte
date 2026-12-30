@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { unread } from '$lib/state/unread.svelte';
 	import Icon from './Icon.svelte';
 	import NotificationList from './NotificationList.svelte';
@@ -31,6 +32,11 @@
 	{#if open}
 		<div class="panel" role="dialog" aria-label="알림">
 			<NotificationList onNavigate={() => (open = false)} />
+			<a
+				class="btn ghost settings"
+				href={resolve('/settings/notifications')}
+				onclick={() => (open = false)}><Icon name="settings" size={18} />알림 설정</a
+			>
 		</div>
 	{/if}
 </div>
@@ -43,6 +49,12 @@
 		position: absolute;
 		top: 2px;
 		right: 0;
+	}
+	.settings {
+		width: 100%;
+		min-height: 48px;
+		border-top-color: var(--border-subtle);
+		border-radius: 0;
 	}
 	.panel {
 		position: absolute;
