@@ -1,34 +1,37 @@
 import type {
-	EnterOrbitResponse,
-	LeaveOrbitResponse,
+	OrbitStatus,
+	OrbitStatusResponse,
 	UpdateProfileRequest,
 	UpdateProfileResponse
 } from '$lib/types/user';
 
-export const enterOrbit = async (userid: string): Promise<EnterOrbitResponse> => {
-	const res = await fetch(`/api/v1/users/${userid}/orbit`, {
-		method: 'POST'
-	});
-
+async function send(url: string, method: string): Promise<Response> {
+	const res = await fetch(url, { method });
 	if (!res.ok) {
-		const err = await res.json();
-		throw new Error(err.error ?? '서버 오류');
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.error?.message ?? '서버 오류');
 	}
+	return res;
+}
 
-	return res.json();
+// 상대가 승인을 켜 두었으면 'pending', 아니면 바로 'accepted'가 돌아온다.
+export const enterOrbit = async (userid: string): Promise<OrbitStatus> => {
+	const res = await send(`/api/v1/users/${userid}/orbit`, 'POST');
+	return ((await res.json()) as OrbitStatusResponse).orbit_status;
 };
 
-export const leaveOrbit = async (userid: string): Promise<LeaveOrbitResponse> => {
-	const res = await fetch(`/api/v1/users/${userid}/orbit`, {
-		method: 'DELETE'
-	});
+// Orbit 해제와 요청 취소에 함께 쓴다.
+export const leaveOrbit = async (userid: string): Promise<void> => {
+	await send(`/api/v1/users/${userid}/orbit`, 'DELETE');
+};
 
-	if (!res.ok) {
-		const err = await res.json();
-		throw new Error(err.error ?? '서버 오류');
-	}
+export const acceptOrbiter = async (userid: string): Promise<void> => {
+	await send(`/api/v1/orbiters/${userid}/accept`, 'POST');
+};
 
-	return res.json();
+// 요청 거절과 내보내기에 함께 쓴다.
+export const removeOrbiter = async (userid: string): Promise<void> => {
+	await send(`/api/v1/orbiters/${userid}`, 'DELETE');
 };
 
 export const updateProfile = async (
@@ -43,7 +46,7 @@ export const updateProfile = async (
 
 	if (!res.ok) {
 		const data = await res.json();
-		throw new Error(data.error ?? '수정에 실패했습니다.');
+		throw new Error(data.error?.message ?? '수정에 실패했습니다.');
 	}
 
 	return res.json();

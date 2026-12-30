@@ -13,9 +13,11 @@ type Notification struct {
 type NotificationType string
 
 const (
-	NotificationTypeOrbitEntered NotificationType = "orbit_entered"
-	NotificationTypeReaction     NotificationType = "reaction"
-	NotificationTypeComment      NotificationType = "comment"
+	NotificationTypeOrbitEntered   NotificationType = "orbit_entered"   // 승인 없이 바로 Orbit
+	NotificationTypeOrbitRequested NotificationType = "orbit_requested" // 수락을 기다리는 요청
+	NotificationTypeOrbitAccepted  NotificationType = "orbit_accepted"  // 내 요청이 수락됨
+	NotificationTypeReaction       NotificationType = "reaction"
+	NotificationTypeComment        NotificationType = "comment"
 )
 
 type NotificationTargetType string

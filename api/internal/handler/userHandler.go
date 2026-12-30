@@ -11,8 +11,6 @@ import (
 type UserHandler interface {
 	GetProfile(c *gin.Context)
 	GetMe(c *gin.Context)
-	EnterOrbit(c *gin.Context)
-	LeaveOrbit(c *gin.Context)
 	UpdateProfile(c *gin.Context)
 	UploadProfileImage(c *gin.Context)
 	DeleteProfileImage(c *gin.Context)
@@ -62,40 +60,6 @@ func (h *userHandler) GetMe(c *gin.Context) {
 	}
 
 	pkg.Success(c, 200, profile)
-}
-
-func (h *userHandler) EnterOrbit(c *gin.Context) {
-	orbitedID := c.Param("userid")
-	orbiterID := c.GetString("userID") // JWT 미들웨어에서 세팅한 값
-
-	req := dto.EnterOrbitRequest{
-		OrbiterID: orbiterID,
-		OrbitedID: orbitedID,
-	}
-
-	result, err := h.userSvc.EnterOrbit(&req)
-	if err != nil {
-		pkg.Fail(c, 409, err.Error())
-		return
-	}
-	pkg.Success(c, 201, result)
-}
-
-func (h *userHandler) LeaveOrbit(c *gin.Context) {
-	orbitedID := c.Param("userid")
-	orbiterID := c.GetString("userID") // JWT 미들웨어에서 세팅한 값
-
-	req := dto.LeaveOrbitRequest{
-		OrbiterID: orbiterID,
-		OrbitedID: orbitedID,
-	}
-
-	result, err := h.userSvc.LeaveOrbit(&req)
-	if err != nil {
-		pkg.Fail(c, 400, err.Error())
-		return
-	}
-	pkg.Success(c, 200, result)
 }
 
 func (h *userHandler) UpdateProfile(c *gin.Context) {

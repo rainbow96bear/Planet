@@ -71,7 +71,7 @@ func (r *feedRepository) FindFeed(userID string, limit int) ([]*dto.GetFeedRespo
 		Where("f.actor_id IN (?)",
 			r.db.Table("orbits").
 				Select("orbited_id").
-				Where("orbiter_id = ?", userID),
+				Where("orbiter_id = ? AND status = ?", userID, model.OrbitStatusAccepted),
 		).
 		Where(visible, viewer).
 		Group("f.id, f.actor_id, u.nickname, f.type, f.task_id, t.title, f.created_at").

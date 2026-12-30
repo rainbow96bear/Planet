@@ -125,7 +125,7 @@ func (r *taskRepository) GetOrbitSchedulesByMonth(orbiterID string, year, month 
 		Where("t.user_id IN (?)",
 			r.db.Table("orbits").
 				Select("orbited_id").
-				Where("orbiter_id = ?", orbiterID),
+				Where("orbiter_id = ? AND status = ?", orbiterID, model.OrbitStatusAccepted),
 		).
 		Where(visible, viewer).
 		Where("t.deleted_at IS NULL").

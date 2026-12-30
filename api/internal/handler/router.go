@@ -11,6 +11,7 @@ func RegisterRoutes(
 	authHandler AuthHandler,
 	taskHandler TaskHandler,
 	userHandler UserHandler,
+	orbitHandler OrbitHandler,
 	searchHandler SearchHandler,
 	feedHandler FeedHandler,
 	notificationHandler NotificationHandler,
@@ -55,9 +56,18 @@ func RegisterRoutes(
 			usersProtected.PATCH("/:userid", userHandler.UpdateProfile)
 			usersProtected.POST("/:userid/profile-image", userHandler.UploadProfileImage)
 			usersProtected.DELETE("/:userid/profile-image", userHandler.DeleteProfileImage)
-			usersProtected.POST("/:userid/orbit", userHandler.EnterOrbit)
-			usersProtected.DELETE("/:userid/orbit", userHandler.LeaveOrbit)
+			usersProtected.POST("/:userid/orbit", orbitHandler.Enter)
+			usersProtected.DELETE("/:userid/orbit", orbitHandler.Leave)
 			usersProtected.GET("/:userid/orbit-schedules", taskHandler.GetOrbitSchedulesByMonth)
+		}
+
+		// 나를 Orbit한 사람과 받은 요청
+		orbiters := v1.Group("/orbiters")
+		orbiters.Use(middleware.AuthMiddleware())
+		{
+			orbiters.GET("", orbitHandler.GetOrbiters)
+			orbiters.POST("/:userid/accept", orbitHandler.AcceptOrbiter)
+			orbiters.DELETE("/:userid", orbitHandler.RemoveOrbiter)
 		}
 
 		search := v1.Group("/search")

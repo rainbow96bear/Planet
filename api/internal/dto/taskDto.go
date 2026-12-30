@@ -11,7 +11,7 @@ type CreateTaskRequest struct {
 	Description string           `json:"description"`
 	StartAt     time.Time        `json:"start_at" binding:"required"`
 	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
-	Visibility  model.Visibility `json:"visibility" binding:"omitempty,oneof=private mutual public"`
+	Visibility  model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
 }
 
 type CreateTaskResponse struct {
@@ -31,7 +31,7 @@ type UpdateTaskRequest struct {
 	Description string           `json:"description"`
 	StartAt     time.Time        `json:"start_at" binding:"required"`
 	EndAt       time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
-	Visibility  model.Visibility `json:"visibility" binding:"required,oneof=private mutual public"`
+	Visibility  model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`
 }
 
 type UpdateTaskResponse struct {

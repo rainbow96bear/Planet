@@ -68,3 +68,9 @@
 		padding: var(--space-lg);
 	}
 }
+
+.orbit-error {
+	margin: 0 0 var(--space-md);
+	color: var(--danger);
+	font-size: 0.875rem;
+}

@@ -1,11 +1,12 @@
-export const getUnreadCount = async () => {
+export const getUnreadCount = async (): Promise<number> => {
 	const res = await fetch('/api/v1/notifications/unread-count');
 	if (!res.ok) {
 		const err = await res.json();
 		throw new Error(err.error ?? '서버 오류');
 	}
 
-	return res.json();
+	const { count } = (await res.json()) as { count: number };
+	return count;
 };
 
 export const getNotifications = async () => {

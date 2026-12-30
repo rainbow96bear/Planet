@@ -309,3 +309,22 @@
 		width: 100%;
 	}
 }
+
+.approval-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 44px;
+	cursor: pointer;
+}
+.approval-row input {
+	width: 22px;
+	height: 22px;
+	accent-color: var(--planet-primary);
+	cursor: pointer;
+}
+.approval-help {
+	color: var(--text-secondary);
+	font-size: 0.8rem;
+	line-height: 1.5;
+}

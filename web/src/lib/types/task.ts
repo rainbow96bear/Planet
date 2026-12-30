@@ -1,5 +1,5 @@
 // 일정을 볼 수 있는 범위. 작성자 본인은 항상 볼 수 있다.
-export type Visibility = 'private' | 'mutual' | 'public';
+export type Visibility = 'private' | 'orbiters' | 'public';
 
 export interface Task {
 	id: string;

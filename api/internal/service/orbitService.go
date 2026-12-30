@@ -1,0 +1,139 @@
+package service
+
+import (
+	"errors"
+	"log/slog"
+	"planet/internal/dto"
+	"planet/internal/model"
+	"planet/internal/repository"
+
+	"gorm.io/gorm"
+)
+
+const orbiterListLimit = 100
+
+var (
+	ErrSelfOrbit            = errors.New("자기 자신은 Orbit할 수 없습니다")
+	ErrUserNotFound         = errors.New("존재하지 않는 사용자입니다")
+	ErrOrbitRequestNotFound = errors.New("대기 중인 요청이 없습니다")
+)
+
+type OrbitService interface {
+	// Enter는 상대의 설정에 따라 바로 Orbit하거나 요청을 보낸다. 이미 있으면 현재 상태를 반환한다.
+	Enter(*dto.OrbitRequest) (*dto.OrbitStatusResponse, error)
+	// Accept는 받은 요청을 수락한다. 요청을 받은 사람(OrbitedID)만 호출할 수 있어야 한다.
+	Accept(*dto.OrbitRequest) error
+	// Remove는 관계나 요청을 없앤다. 해제·요청 취소·거절·내보내기에 모두 쓴다.
+	Remove(*dto.OrbitRequest) error
+	GetOrbiters(*dto.GetOrbitersRequest) ([]*dto.OrbiterResponse, error)
+}
+
+type orbitService struct {
+	db               *gorm.DB
+	userRepo         repository.UserRepository
+	orbitRepo        repository.OrbitRepository
+	notificationRepo repository.NotificationRepository
+}
+
+func NewOrbitService(
+	db *gorm.DB,
+	userRepo repository.UserRepository,
+	orbitRepo repository.OrbitRepository,
+	notificationRepo repository.NotificationRepository,
+) OrbitService {
+	return &orbitService{db: db, userRepo: userRepo, orbitRepo: orbitRepo, notificationRepo: notificationRepo}
+}
+
+func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, error) {
+	if req.OrbiterID == req.OrbitedID {
+		return nil, ErrSelfOrbit
+	}
+
+	target, err := s.userRepo.FindByUserId(req.OrbitedID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		slog.Error("enter orbit failed: user lookup", "orbited_id", req.OrbitedID, "error", err)
+		return nil, err
+	}
+
+	status, notification := model.OrbitStatusAccepted, model.NotificationTypeOrbitEntered
+	if target.OrbitApproval {
+		status, notification = model.OrbitStatusPending, model.NotificationTypeOrbitRequested
+	}
+
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		created, err := s.orbitRepo.Create(tx, &model.Orbit{
+			OrbiterID: req.OrbiterID,
+			OrbitedID: req.OrbitedID,
+			Status:    status,
+		})
+		if err != nil {
+			return err
+		}
+		if !created {
+			status, err = s.orbitRepo.GetStatus(tx, req.OrbiterID, req.OrbitedID)
+			return err
+		}
+		return s.notify(tx, req.OrbitedID, req.OrbiterID, notification)
+	})
+	if err != nil {
+		slog.Error("enter orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
+		return nil, err
+	}
+	return &dto.OrbitStatusResponse{OrbitStatus: status}, nil
+}
+
+func (s *orbitService) Accept(req *dto.OrbitRequest) error {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		accepted, err := s.orbitRepo.Accept(tx, req.OrbiterID, req.OrbitedID)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			return ErrOrbitRequestNotFound
+		}
+		// 처리한 요청 알림은 지우고, 요청한 사람에게 수락을 알린다.
+		if err := s.notificationRepo.DeleteOrbit(tx, req.OrbiterID, req.OrbitedID); err != nil {
+			return err
+		}
+		return s.notify(tx, req.OrbiterID, req.OrbitedID, model.NotificationTypeOrbitAccepted)
+	})
+	if err != nil && !errors.Is(err, ErrOrbitRequestNotFound) {
+		slog.Error("accept orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
+	}
+	return err
+}
+
+func (s *orbitService) Remove(req *dto.OrbitRequest) error {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := s.orbitRepo.Delete(tx, req.OrbiterID, req.OrbitedID); err != nil {
+			return err
+		}
+		return s.notificationRepo.DeleteOrbit(tx, req.OrbiterID, req.OrbitedID)
+	})
+	if err != nil {
+		slog.Error("remove orbit failed", "orbiter_id", req.OrbiterID, "orbited_id", req.OrbitedID, "error", err)
+	}
+	return err
+}
+
+func (s *orbitService) GetOrbiters(req *dto.GetOrbitersRequest) ([]*dto.OrbiterResponse, error) {
+	orbiters, err := s.orbitRepo.FindOrbiters(req.UserID, req.Status, orbiterListLimit)
+	if err != nil {
+		slog.Error("failed to fetch orbiters", "user_id", req.UserID, "status", req.Status, "error", err)
+		return nil, err
+	}
+	return orbiters, nil
+}
+
+func (s *orbitService) notify(tx *gorm.DB, receiverID, actorID string, nType model.NotificationType) error {
+	return s.notificationRepo.Upsert(tx, &model.Notification{
+		ReceiverID: receiverID,
+		ActorID:    actorID,
+		TargetID:   actorID,
+		TargetType: model.NotificationTargetTypeUser,
+		Type:       nType,
+	})
+}

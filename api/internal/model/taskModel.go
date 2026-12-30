@@ -25,7 +25,7 @@ type Task struct {
 type Visibility string
 
 const (
-	VisibilityPrivate Visibility = "private" // 나만 보기
-	VisibilityMutual  Visibility = "mutual"  // 서로 Orbit한 사람만
-	VisibilityPublic  Visibility = "public"  // 비로그인 사용자를 포함한 모두
+	VisibilityPrivate  Visibility = "private"  // 나만 보기
+	VisibilityOrbiters Visibility = "orbiters" // 작성자를 Orbit한 사람 (수락된 경우만)
+	VisibilityPublic   Visibility = "public"   // 비로그인 사용자를 포함한 모두
 )

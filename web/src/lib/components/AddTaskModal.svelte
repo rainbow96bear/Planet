@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Task, Visibility } from '$lib/types/task';
+	import { page } from '$app/state';
 	import { createTask, updateTask } from '$lib/api/task';
 	import { toScheduleRange } from '$lib/utils/schedule';
 	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
@@ -30,7 +31,9 @@
 	let title = $state(task?.title ?? '');
 	let visibility = $state<Visibility>(task?.visibility ?? 'private');
 	const visibilityHelp = $derived(
-		VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
+		visibility === 'orbiters' && page.data.user?.orbit_approval === false
+			? 'Orbit 승인을 꺼 두어, 누구나 나를 Orbit하면 볼 수 있습니다.'
+			: VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
 	);
 	let allDay = $state(
 		task ? timeOf(task.start_at) === '00:00' && timeOf(task.end_at) === '23:59' : true

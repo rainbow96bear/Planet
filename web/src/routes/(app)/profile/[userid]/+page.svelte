@@ -12,6 +12,9 @@
 	import { DAY_MINUTES, startMinutes, endMinutesClamped } from '$lib/utils/schedule';
 	import './page.css';
 	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import type { OrbitStatus } from '$lib/types/user';
 
 	const BUCKET_MINUTES = 30;
 
@@ -25,7 +28,8 @@
 	let year = $state(data.year);
 	let month = $state(data.month);
 	let loading = $state(false);
-	let isOrbiting = $state(data.profileUser.is_orbiting ?? false);
+	let orbitStatus = $state<OrbitStatus>(data.profileUser.orbit_status ?? 'none');
+	let orbitError = $state('');
 	let orbitLoading = $state(false);
 	let dayViewError = $state('');
 
@@ -60,7 +64,8 @@
 		void userid;
 		year = data.year;
 		month = data.month;
-		isOrbiting = data.profileUser.is_orbiting ?? false;
+		orbitStatus = data.profileUser.orbit_status ?? 'none';
+		orbitError = '';
 		myLayerOn = true;
 		orbitLayerOn = true;
 		viewMode = 'month';
@@ -194,28 +199,41 @@
 		}
 	}
 
-	async function handleEnterOrbit() {
+	// Orbit 상태가 바뀌면 볼 수 있는 일정도 달라지므로 다시 불러온다.
+	async function changeOrbit(action: () => Promise<OrbitStatus>) {
 		orbitLoading = true;
+		orbitError = '';
 		try {
-			await enterOrbit(userid);
-			isOrbiting = true;
+			orbitStatus = await action();
+			await fetchMonth(year, month);
 		} catch (e) {
-			console.error(e);
+			orbitError = e instanceof Error ? e.message : '처리에 실패했습니다.';
 		} finally {
 			orbitLoading = false;
 		}
 	}
 
-	async function handleLeaveOrbit() {
-		orbitLoading = true;
-		try {
-			await leaveOrbit(userid);
-			isOrbiting = false;
-		} catch (e) {
-			console.error(e);
-		} finally {
-			orbitLoading = false;
+	async function handleEnterOrbit() {
+		if (!data.me) {
+			await goto(resolve('/login'));
+			return;
 		}
+		await changeOrbit(() => enterOrbit(userid));
+	}
+
+	async function handleLeaveOrbit() {
+		// 다시 요청해 수락받아야 하므로 실수로 해제하지 않도록 확인한다.
+		if (
+			orbitStatus === 'accepted' &&
+			data.profileUser.orbit_approval &&
+			!confirm('Orbit을 해제할까요? 다시 연결하려면 상대가 요청을 수락해야 합니다.')
+		) {
+			return;
+		}
+		await changeOrbit(async () => {
+			await leaveOrbit(userid);
+			return 'none';
+		});
 	}
 
 	function handleTaskSaved(task: Task) {
@@ -264,11 +282,14 @@
 		{orbitCount}
 		{gravityCount}
 		{isOwner}
-		{isOrbiting}
+		{orbitStatus}
 		{orbitLoading}
 		onEnterOrbit={handleEnterOrbit}
 		onLeaveOrbit={handleLeaveOrbit}
 	/>
+	{#if orbitError}
+		<p class="orbit-error" role="alert">{orbitError}</p>
+	{/if}
 
 	<div class="calendar-card">
 		<div class="layer-pills">

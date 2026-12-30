@@ -2,55 +2,19 @@ package repository
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"slices"
 	"testing"
 	"time"
 
 	"planet/internal/dto"
 	"planet/internal/model"
+	"planet/internal/testdb"
 
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
-// newTestDB는 테스트마다 빈 스키마를 만든다. TEST_DATABASE_DSN이 없으면 건너뛴다.
-func newTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_DSN")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_DSN이 없어 DB 테스트를 건너뜁니다")
-	}
-	open := func(dsn string) *gorm.DB {
-		db, err := gorm.Open(postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true}), &gorm.Config{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if conn, err := db.DB(); err == nil {
-				_ = conn.Close()
-			}
-		})
-		return db
-	}
-
-	schema := fmt.Sprintf("test_%d", time.Now().UnixNano())
-	admin := open(dsn)
-	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
-
-	db := open(dsn + " search_path=" + schema)
-	if err := db.AutoMigrate(&model.User{}, &model.Task{}, &model.Orbit{}, &model.Feed{}, &model.Reaction{}); err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
-
 func TestVisibility(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	create := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -59,20 +23,21 @@ func TestVisibility(t *testing.T) {
 	}
 
 	ids := map[string]string{"guest": ""}
-	for _, name := range []string{"owner", "mutual", "follower", "followed", "stranger"} {
+	for _, name := range []string{"owner", "orbiter", "requester", "followed", "stranger"} {
 		u := &model.User{Username: name, Nickname: name}
 		create(u)
 		ids[name] = u.ID
 	}
-	orbit := func(from, to string) { create(&model.Orbit{OrbiterID: ids[from], OrbitedID: ids[to]}) }
-	orbit("owner", "mutual")
-	orbit("mutual", "owner")
-	orbit("follower", "owner") // owner는 follower를 Orbit하지 않는다
-	orbit("owner", "followed") // followed는 owner를 Orbit하지 않는다
+	orbit := func(from, to string, status model.OrbitStatus) {
+		create(&model.Orbit{OrbiterID: ids[from], OrbitedID: ids[to], Status: status})
+	}
+	orbit("orbiter", "owner", model.OrbitStatusAccepted)
+	orbit("requester", "owner", model.OrbitStatusPending) // 아직 수락되지 않음
+	orbit("owner", "followed", model.OrbitStatusAccepted) // 방향이 반대라 권한이 없음
 
 	taskIDs := map[string]string{}
 	start := time.Date(2027, 1, 10, 9, 0, 0, 0, kst)
-	for _, v := range []model.Visibility{model.VisibilityPrivate, model.VisibilityMutual, model.VisibilityPublic} {
+	for _, v := range []model.Visibility{model.VisibilityPrivate, model.VisibilityOrbiters, model.VisibilityPublic} {
 		task := &model.Task{UserID: ids["owner"], Title: string(v), StartAt: start, EndAt: start.Add(time.Hour), Visibility: v}
 		create(task)
 		create(&model.Feed{ActorID: ids["owner"], TaskID: task.ID, Type: model.TaskCreated})
@@ -80,7 +45,7 @@ func TestVisibility(t *testing.T) {
 	}
 
 	tasks, feeds := NewTaskRepository(db), NewFeedRepository(db)
-	all, shared, public := []string{"mutual", "private", "public"}, []string{"mutual", "public"}, []string{"public"}
+	all, shared, public := []string{"orbiters", "private", "public"}, []string{"orbiters", "public"}, []string{"public"}
 
 	check := func(t *testing.T, where string, got []string, err error, want []string) {
 		t.Helper()
@@ -105,8 +70,8 @@ func TestVisibility(t *testing.T) {
 		orbit   []string // Orbit 캘린더와 피드에 보이는 일정
 	}{
 		{"owner", all, nil},
-		{"mutual", shared, shared},
-		{"follower", public, public},
+		{"orbiter", shared, shared},
+		{"requester", public, nil},
 		{"followed", public, nil},
 		{"stranger", public, nil},
 		{"guest", public, nil},
@@ -149,12 +114,16 @@ func TestVisibility(t *testing.T) {
 		})
 	}
 
-	t.Run("한쪽이 Orbit을 해제하면 바로 숨겨진다", func(t *testing.T) {
-		if err := NewOrbitRepository(db).LeaveOrbit(nil, ids["owner"], ids["mutual"]); err != nil {
+	t.Run("내보내면 바로 숨겨진다", func(t *testing.T) {
+		if err := NewOrbitRepository(db).Delete(nil, ids["orbiter"], ids["owner"]); err != nil {
 			t.Fatal(err)
 		}
-		feed, err := feeds.FindFeed(ids["mutual"], 20)
-		check(t, "feed", feedTitles(feed), err, public)
+		month, err := tasks.GetTasksByMonth(ids["owner"], 2027, 1, ids["orbiter"])
+		var titles []string
+		for _, task := range month {
+			titles = append(titles, task.Title)
+		}
+		check(t, "profile", titles, err, public)
 	})
 
 	t.Run("공개 범위를 지정하지 않으면 나만 보기", func(t *testing.T) {

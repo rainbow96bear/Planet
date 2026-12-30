@@ -15,6 +15,7 @@ type UserRepository interface {
 	FindByProviderInfo(provider, providerID string) (*model.User, error)
 	FindByUserId(userid string) (model.User, error)
 	UpdateProfile(tx *gorm.DB, u *model.User) error
+	UpdateOrbitApproval(tx *gorm.DB, userID string, enabled bool) error
 	UpdateProfileImage(tx *gorm.DB, userID string, avatarURL string) error
 	SearchByKeyword(q string) ([]*model.User, error)
 	UpdateLastLogin(userID string, loginAt time.Time) error
@@ -73,6 +74,14 @@ func (r *userRepository) UpdateProfile(tx *gorm.DB, u *model.User) error {
 	return r.getDB(tx).Model(u).Updates(model.User{
 		Nickname: u.Nickname,
 	}).Error
+}
+
+// UpdateOrbitApproval은 단일 컬럼 Update를 사용한다 (구조체 Updates는 false를 무시한다).
+func (r *userRepository) UpdateOrbitApproval(tx *gorm.DB, userID string, enabled bool) error {
+	return r.getDB(tx).Model(&model.User{}).
+		Where("id = ?", userID).
+		Update("orbit_approval", enabled).
+		Error
 }
 
 // UpdateProfileImage는 map을 사용해 명시적으로 필드를 지정한다.

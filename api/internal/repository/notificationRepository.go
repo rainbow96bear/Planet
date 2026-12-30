@@ -10,6 +10,7 @@ import (
 type NotificationRepository interface {
 	Upsert(tx *gorm.DB, n *model.Notification) error                                              // 추가
 	DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, nType model.NotificationType) error // 추가
+	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
 	FindByReceiverID(receiverID string) ([]*model.Notification, error)
 	CountUnread(receiverID string) (int64, error)
 	MarkAllAsRead(receiverID string) error
@@ -48,6 +49,15 @@ func (r *notificationRepository) Upsert(tx *gorm.DB, n *model.Notification) erro
 func (r *notificationRepository) DeleteByActorAndTask(tx *gorm.DB, actorID, taskID string, nType model.NotificationType) error {
 	return r.getDB(tx).
 		Where("actor_id = ? AND target_id = ? AND type = ?", actorID, taskID, nType).
+		Delete(&model.Notification{}).Error
+}
+
+// DeleteOrbit은 두 사람 사이의 Orbit 알림(요청·시작·수락)만 지운다.
+func (r *notificationRepository) DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error {
+	return r.getDB(tx).
+		Where("(receiver_id = ? AND actor_id = ? AND type IN ?) OR (receiver_id = ? AND actor_id = ? AND type = ?)",
+			orbitedID, orbiterID, []model.NotificationType{model.NotificationTypeOrbitEntered, model.NotificationTypeOrbitRequested},
+			orbiterID, orbitedID, model.NotificationTypeOrbitAccepted).
 		Delete(&model.Notification{}).Error
 }
 

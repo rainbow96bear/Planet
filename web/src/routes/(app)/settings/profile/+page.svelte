@@ -10,7 +10,7 @@
 
 	let nickname = $state(user?.nickname ?? '');
 	let username = $state(user?.username ?? '');
-	// let bio = $state(user?.bio ?? '')
+	let orbitApproval = $state(user?.orbit_approval ?? true);
 
 	let loading = $state(false);
 	let error = $state('');
@@ -75,7 +75,10 @@
 		success = false;
 
 		try {
-			await updateProfile(user!.userid, { nickname: nickname.trim() });
+			await updateProfile(user!.userid, {
+				nickname: nickname.trim(),
+				orbit_approval: orbitApproval
+			});
 			success = true;
 			await invalidate('app:user');
 		} catch (e) {
@@ -184,6 +187,21 @@
 					disabled={loading}
 				/>
 				<span class="form-hint">{nickname.length} / 20</span>
+			</div>
+
+			<div class="form-group">
+				<label class="approval-row">
+					<span class="form-label">Orbit 승인 받기</span>
+					<input type="checkbox" role="switch" bind:checked={orbitApproval} disabled={loading} />
+				</label>
+				<span class="approval-help">
+					{#if orbitApproval}
+						내가 수락한 사람만 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
+					{:else}
+						누구나 바로 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
+						{#if user?.orbit_approval}저장하면 받은 요청도 모두 수락됩니다.{/if}
+					{/if}
+				</span>
 			</div>
 
 			{#if error}

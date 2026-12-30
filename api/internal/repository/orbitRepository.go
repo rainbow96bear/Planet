@@ -2,15 +2,23 @@ package repository
 
 import (
 	"errors"
+	"planet/internal/dto"
 	"planet/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type OrbitRepository interface {
-	EnterOrbit(tx *gorm.DB, o *model.Orbit) error
-	LeaveOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
-	IsOrbiting(orbiterID, orbitedID string) (bool, error)
+	// Create는 관계를 만든다. 이미 있으면 바꾸지 않고 false를 반환한다.
+	Create(tx *gorm.DB, o *model.Orbit) (created bool, err error)
+	// Accept는 대기 중인 요청을 수락한다. 대기 중인 요청이 없으면 false를 반환한다.
+	Accept(tx *gorm.DB, orbiterID, orbitedID string) (accepted bool, err error)
+	// AcceptAll은 orbitedID가 받은 요청을 모두 수락한다.
+	AcceptAll(tx *gorm.DB, orbitedID string) error
+	Delete(tx *gorm.DB, orbiterID, orbitedID string) error
+	GetStatus(tx *gorm.DB, orbiterID, orbitedID string) (model.OrbitStatus, error)
+	FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbiterResponse, error)
 	CountGravity(userID string) (int64, error)
 	CountOrbit(userID string) (int64, error)
 }
@@ -30,37 +38,68 @@ func (r *orbitRepository) getDB(tx *gorm.DB) *gorm.DB {
 	return r.db
 }
 
-func (r *orbitRepository) EnterOrbit(tx *gorm.DB, o *model.Orbit) error {
-	return r.getDB(tx).Create(o).Error
+func (r *orbitRepository) Create(tx *gorm.DB, o *model.Orbit) (bool, error) {
+	res := r.getDB(tx).Clauses(clause.OnConflict{DoNothing: true}).Create(o)
+	return res.RowsAffected > 0, res.Error
 }
 
-func (r *orbitRepository) LeaveOrbit(tx *gorm.DB, orbiterID, orbitedID string) error {
-	return r.getDB(tx).Where("orbiter_id = ? AND orbited_id = ?", orbiterID, orbitedID).Delete(&model.Orbit{}).Error
+func (r *orbitRepository) Accept(tx *gorm.DB, orbiterID, orbitedID string) (bool, error) {
+	res := r.getDB(tx).Model(&model.Orbit{}).
+		Where("orbiter_id = ? AND orbited_id = ? AND status = ?", orbiterID, orbitedID, model.OrbitStatusPending).
+		Update("status", model.OrbitStatusAccepted)
+	return res.RowsAffected > 0, res.Error
 }
 
-func (r *orbitRepository) IsOrbiting(orbiterID, orbitedID string) (bool, error) {
-	var orbit model.Orbit
-	err := r.db.
+func (r *orbitRepository) AcceptAll(tx *gorm.DB, orbitedID string) error {
+	return r.getDB(tx).Model(&model.Orbit{}).
+		Where("orbited_id = ? AND status = ?", orbitedID, model.OrbitStatusPending).
+		Update("status", model.OrbitStatusAccepted).Error
+}
+
+func (r *orbitRepository) Delete(tx *gorm.DB, orbiterID, orbitedID string) error {
+	return r.getDB(tx).
 		Where("orbiter_id = ? AND orbited_id = ?", orbiterID, orbitedID).
-		Limit(1).
-		First(&orbit).Error
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
-	return err == nil, err
+		Delete(&model.Orbit{}).Error
 }
 
-// CountGravity는 userID에게 이끌려온(=팔로우하는) 사람 수를 센다. (기존 CountFollowers)
+func (r *orbitRepository) GetStatus(tx *gorm.DB, orbiterID, orbitedID string) (model.OrbitStatus, error) {
+	var orbit model.Orbit
+	err := r.getDB(tx).
+		Where("orbiter_id = ? AND orbited_id = ?", orbiterID, orbitedID).
+		First(&orbit).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.OrbitStatusNone, nil
+	}
+	return orbit.Status, err
+}
+
+func (r *orbitRepository) FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbiterResponse, error) {
+	result := []*dto.OrbiterResponse{}
+	err := r.db.
+		Table("orbits o").
+		Select("u.id AS user_id, u.username, u.nickname, u.profile_image, o.created_at").
+		Joins("JOIN users u ON u.id = o.orbiter_id AND u.deleted_at IS NULL").
+		Where("o.orbited_id = ? AND o.status = ?", orbitedID, status).
+		Order("o.created_at DESC").
+		Limit(limit).
+		Scan(&result).Error
+	return result, err
+}
+
+// CountGravity는 userID에게 이끌려온(=팔로우하는) 사람 수를 센다.
 func (r *orbitRepository) CountGravity(userID string) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.Orbit{}).Where("orbited_id = ?", userID).Count(&count).Error
+	err := r.db.Model(&model.Orbit{}).
+		Where("orbited_id = ? AND status = ?", userID, model.OrbitStatusAccepted).
+		Count(&count).Error
 	return count, err
 }
 
-// CountOrbit은 userID가 궤도를 돌고 있는(=팔로우하는) 대상 수를 센다. (기존 CountFollowing)
+// CountOrbit은 userID가 궤도를 돌고 있는(=팔로우하는) 대상 수를 센다.
 func (r *orbitRepository) CountOrbit(userID string) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.Orbit{}).Where("orbiter_id = ?", userID).Count(&count).Error
+	err := r.db.Model(&model.Orbit{}).
+		Where("orbiter_id = ? AND status = ?", userID, model.OrbitStatusAccepted).
+		Count(&count).Error
 	return count, err
 }
