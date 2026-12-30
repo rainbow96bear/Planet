@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Task } from '$lib/types/task';
 	import { createTask, updateTask } from '$lib/api/task';
+	import { toScheduleRange } from '$lib/utils/schedule';
 	let {
 		day,
 		year,
@@ -39,10 +40,6 @@
 		inputEl?.focus();
 	});
 
-	const dateStr = $derived(
-		`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-	);
-
 	async function handleSubmit() {
 		if (!title.trim()) return;
 
@@ -56,8 +53,7 @@
 		try {
 			const body = {
 				title: title.trim(),
-				start_at: allDay ? `${dateStr}T00:00:00Z` : `${dateStr}T${startTime}:00Z`,
-				end_at: allDay ? `${dateStr}T23:59:59Z` : `${dateStr}T${endTime}:00Z`,
+				...toScheduleRange(year, month, day, allDay ? null : { start: startTime, end: endTime }),
 				is_public: isPublic
 			};
 			const saved = isEditMode ? await updateTask(task!.id, body) : await createTask(body);

@@ -1,15 +1,14 @@
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { GO_API_URL } from '$env/static/private';
+import { yearMonthInKst } from '$lib/utils/schedule';
 
 export const load: PageServerLoad = async ({ params, fetch, cookies, parent }) => {
 	const { userid } = params;
 	const { user: me } = await parent();
 	const token = cookies.get('access_token');
 
-	const now = new Date();
-	const year = now.getFullYear();
-	const month = now.getMonth() + 1;
+	const { year, month } = yearMonthInKst(new Date());
 
 	const isOwner = userid === me?.userid;
 	const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
