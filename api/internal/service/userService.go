@@ -13,7 +13,7 @@ import (
 
 type UserService interface {
 	GetProfile(*dto.GetProfileRequest) (*dto.GetProfileResponse, error)
-	GetMe(userID string) (*dto.GetProfileResponse, error)
+	GetMe(userID string) (*dto.GetMeResponse, error)
 	UpdateProfile(*dto.UpdateProfileRequest) (*dto.UpdateProfileResponse, error)
 	UploadProfileImage(*dto.UploadProfileImageRequest) (*dto.UploadProfileImageResponse, error)
 	DeleteProfileImage(userID string) error
@@ -81,7 +81,7 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 	return s.buildProfile(&user, req.RequesterUserId)
 }
 
-func (s *userService) GetMe(userID string) (*dto.GetProfileResponse, error) {
+func (s *userService) GetMe(userID string) (*dto.GetMeResponse, error) {
 	user, err := s.userRepo.FindByUserId(userID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrUserNotFound
@@ -90,7 +90,16 @@ func (s *userService) GetMe(userID string) (*dto.GetProfileResponse, error) {
 		slog.Error("failed to fetch current user", "user_id", userID, "error", err)
 		return nil, err
 	}
-	return s.buildProfile(&user, userID)
+	profile, err := s.buildProfile(&user, userID)
+	if err != nil {
+		return nil, err
+	}
+	nicknames, err := s.orbitRepo.OrbitingNicknames(userID, userListLimit)
+	if err != nil {
+		slog.Error("failed to fetch orbiting nicknames", "user_id", userID, "error", err)
+		return nil, err
+	}
+	return &dto.GetMeResponse{GetProfileResponse: *profile, OrbitNicknames: nicknames}, nil
 }
 
 func (s *userService) buildProfile(user *model.User, requesterID string) (*dto.GetProfileResponse, error) {

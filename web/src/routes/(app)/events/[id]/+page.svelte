@@ -11,9 +11,9 @@
 	import ReactionButtons from '$lib/components/ReactionButtons.svelte';
 	import SafetyMenu from '$lib/components/SafetyMenu.svelte';
 	import ShareButton from '$lib/components/ShareButton.svelte';
+	import { toneOf } from '$lib/state/tones';
 	import { toast } from '$lib/state/toast.svelte';
 	import { loginPath } from '$lib/utils/login';
-	import { personTone } from '$lib/utils/personTone';
 	import { DEFAULT_REMINDER } from '$lib/utils/reminder';
 	import { formatEventInKst, isAllDay } from '$lib/utils/schedule';
 	import { visibilityLabel } from '$lib/utils/visibility';
@@ -24,7 +24,7 @@
 	// 반응과 추가 여부는 응답을 기다리지 않고 화면에서 먼저 바꾼다.
 	let event = $derived(data.event);
 	const when = $derived(formatEventInKst(event.start_at, event.end_at));
-	const tone = $derived(event.is_owner ? 'self' : personTone(event.owner_nickname));
+	const tone = $derived(toneOf(event.owner_nickname));
 	const url = $derived(page.url.origin + page.url.pathname);
 
 	const SHARE_HELP = {

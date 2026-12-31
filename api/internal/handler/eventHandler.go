@@ -33,7 +33,7 @@ func NewEventHandler(eventSvc service.EventService) EventHandler {
 func (h *eventHandler) CreateEvent(c *gin.Context) {
 	var req dto.CreateEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -67,7 +67,7 @@ func (h *eventHandler) GetEvent(c *gin.Context) {
 func (h *eventHandler) CopyEvent(c *gin.Context) {
 	var req dto.CopyEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.ID = c.Param("event_id")
@@ -89,7 +89,7 @@ func (h *eventHandler) CopyEvent(c *gin.Context) {
 func (h *eventHandler) DeleteEvent(c *gin.Context) {
 	var query dto.EventScopeQuery
 	if err := c.ShouldBindQuery(&query); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -111,7 +111,7 @@ func (h *eventHandler) GetEventsByMonth(c *gin.Context) {
 
 	var req dto.GetEventsByMonthRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -136,7 +136,7 @@ func (h *eventHandler) GetEventsByMonth(c *gin.Context) {
 func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
 	var req dto.GetOrbitEventsByMonthRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.OrbiterID = c.GetString("userID")
@@ -157,13 +157,13 @@ func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
 func (h *eventHandler) UpdateEvent(c *gin.Context) {
 	var query dto.EventScopeQuery
 	if err := c.ShouldBindQuery(&query); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
 	var req dto.UpdateEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.ID = c.Param("event_id")
@@ -182,7 +182,7 @@ func (h *eventHandler) UpdateEvent(c *gin.Context) {
 func (h *eventHandler) SetCompletion(c *gin.Context) {
 	var req dto.SetCompletionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.ID = c.Param("event_id")

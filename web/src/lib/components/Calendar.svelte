@@ -9,6 +9,7 @@
 	} from '$lib/api/event';
 	import type { CalendarEvent, EventScope, OrbitEvent, OrbitLaneItem } from '$lib/types/event';
 	import { install } from '$lib/state/install.svelte';
+	import { toneOf } from '$lib/state/tones';
 	import { toast } from '$lib/state/toast.svelte';
 	import { toDayItems } from '$lib/utils/calendar';
 	import { isSameDay, shiftDate } from '$lib/utils/date';
@@ -134,7 +135,7 @@
 
 	const eventsOn = (d: Date) => (showMine ? onDay(events, d) : []);
 	const orbitEventsOn = (d: Date) => (isOwner && showOrbit ? onDay(orbitEvents, d) : []);
-	const itemsOn = (d: Date) => toDayItems(eventsOn(d), orbitEventsOn(d), owner);
+	const itemsOn = (d: Date) => toDayItems(eventsOn(d), orbitEventsOn(d), toneOf, owner);
 
 	// PC 단축키: N 일정 추가, T 오늘. 한글 입력 상태에서도 되도록 글자가 아닌 자판 위치로 확인한다.
 	function handleShortcut(e: KeyboardEvent) {

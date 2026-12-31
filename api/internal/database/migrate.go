@@ -20,7 +20,7 @@ func Migrate(db *gorm.DB) error {
 		if err := renameTasksToEvents(tx); err != nil {
 			return err
 		}
-		return tx.AutoMigrate(
+		if err := tx.AutoMigrate(
 			&model.User{},
 			&model.Event{},
 			&model.Orbit{},
@@ -31,6 +31,18 @@ func Migrate(db *gorm.DB) error {
 			&model.PushSubscription{},
 			&model.Block{},
 			&model.Report{},
-		)
+		); err != nil {
+			return err
+		}
+		// 최신순으로 이어 보는 목록에 쓴다. 여러 모델이 함께 쓰는 BaseModel의 컬럼이라 태그로 만들 수 없다.
+		for _, index := range []string{
+			"CREATE INDEX IF NOT EXISTS idx_feeds_newest ON feeds (created_at DESC, id DESC)",
+			"CREATE INDEX IF NOT EXISTS idx_notifications_newest ON notifications (receiver_id, created_at DESC, id DESC)",
+		} {
+			if err := tx.Exec(index).Error; err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

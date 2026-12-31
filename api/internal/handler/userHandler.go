@@ -61,7 +61,7 @@ func (h *userHandler) GetMe(c *gin.Context) {
 func (h *userHandler) DeleteAccount(c *gin.Context) {
 	var req dto.DeleteAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	err := h.userSvc.DeleteAccount(c.GetString("userID"), req.Username)
@@ -87,7 +87,7 @@ func (h *userHandler) UpdateProfile(c *gin.Context) {
 
 	var req dto.UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.UserID = userid

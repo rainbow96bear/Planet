@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { toneOf } from '$lib/state/tones';
 	import type { Feed } from '$lib/types/feed';
 	import { formatDay, timeAgo } from '$lib/utils/date';
-	import { personTone } from '$lib/utils/personTone';
 	import Avatar from './Avatar.svelte';
 	import ReactionButtons from './ReactionButtons.svelte';
 
@@ -14,9 +13,7 @@
 		'event.completed': '님이 일정을 완료했습니다'
 	};
 
-	const tone = $derived(
-		feed.actor_nickname === page.data.user?.nickname ? 'self' : personTone(feed.actor_nickname)
-	);
+	const tone = $derived(toneOf(feed.actor_nickname));
 	const startAt = $derived(new Date(feed.event_start_at));
 	const clock = $derived(startAt.toTimeString().slice(0, 5));
 </script>

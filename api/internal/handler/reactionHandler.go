@@ -27,7 +27,7 @@ func NewReactionHandler(reactionSvc service.ReactionService) ReactionHandler {
 func (h *reactionHandler) AddReaction(c *gin.Context) {
 	var req dto.AddReactionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -50,7 +50,7 @@ func (h *reactionHandler) AddReaction(c *gin.Context) {
 func (h *reactionHandler) RemoveReaction(c *gin.Context) {
 	var req dto.RemoveReactionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 

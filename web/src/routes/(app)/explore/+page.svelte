@@ -2,7 +2,10 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { getOlderFeeds } from '$lib/api/feed';
+	import { mayHaveMore } from '$lib/api/page';
 	import FeedCard from '$lib/components/FeedCard.svelte';
+	import MoreButton from '$lib/components/MoreButton.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import UpcomingOrbit from '$lib/components/UpcomingOrbit.svelte';
 	import type { Feed } from '$lib/types/feed';
@@ -16,9 +19,18 @@
 
 	// 반응을 누르면 서버 응답을 기다리지 않고 먼저 바꾸기 위해 덮어쓸 수 있는 $derived를 쓴다.
 	let feeds = $derived(data.feeds ?? []);
+	let hasMore = $derived(mayHaveMore(data.feeds ?? []));
 
 	function update(id: string, patch: Partial<Feed>) {
 		feeds = feeds.map((f) => (f.feed_id === id ? { ...f, ...patch } : f));
+	}
+
+	async function loadMore() {
+		const current = data;
+		const older = await getOlderFeeds(data.tab, feeds[feeds.length - 1]);
+		if (current !== data) return; // 기다리는 사이 탭을 바꿨다
+		feeds = [...feeds, ...older];
+		hasMore = mayHaveMore(older);
 	}
 
 	function openTab(tab: PageData['tab']) {
@@ -65,6 +77,7 @@
 					<li><FeedCard {feed} onupdate={(patch) => update(feed.feed_id, patch)} /></li>
 				{/each}
 			</ul>
+			{#if hasMore}<MoreButton onLoad={loadMore} />{/if}
 		{/if}
 	</div>
 

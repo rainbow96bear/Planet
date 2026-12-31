@@ -43,12 +43,12 @@ func TestModeration(t *testing.T) {
 		if viewer == "owner" {
 			return
 		}
-		explore, err := feeds.FindExploreFeed(ids[viewer], 50)
+		explore, err := feeds.FindExploreFeed(ids[viewer], dto.PageQuery{}, 50)
 		check("탐색", len(explore), err)
 		if viewer == "friend" {
 			orbit, err := events.GetOrbitEventsByMonth(ids[viewer], 2027, 1)
 			check("Orbit 달력", len(orbit), err)
-			feed, err := feeds.FindFeed(ids[viewer], 50)
+			feed, err := feeds.FindFeed(ids[viewer], dto.PageQuery{}, 50)
 			check("피드", len(feed), err)
 		}
 	}

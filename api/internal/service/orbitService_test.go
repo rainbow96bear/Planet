@@ -59,11 +59,11 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	notified := func(id string, want ...model.NotificationType) {
 		t.Helper()
-		list, err := notifications.FindByReceiverID(id)
+		list, err := notifications.FindList(id, dto.PageQuery{}, 30)
 		must(err)
 		got := []model.NotificationType{}
 		for _, n := range list {
-			got = append(got, n.Type)
+			got = append(got, model.NotificationType(n.Type))
 		}
 		slices.Sort(got)
 		if !slices.Equal(got, want) {

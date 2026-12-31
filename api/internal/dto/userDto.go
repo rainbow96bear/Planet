@@ -23,6 +23,13 @@ type GetProfileResponse struct {
 	Orbit         int64             `json:"orbit"`
 }
 
+// GetMeResponse는 로그인한 본인의 정보다.
+type GetMeResponse struct {
+	GetProfileResponse
+	// 내가 Orbit한 사람의 닉네임. 먼저 Orbit한 순서이며, 화면에서 사람마다 다른 색을 나눌 때 쓴다.
+	OrbitNicknames []string `json:"orbit_nicknames"`
+}
+
 type UpdateProfileRequest struct {
 	UserID   string `json:"-"`
 	Nickname string `json:"nickname" binding:"required,min=2,max=20"`

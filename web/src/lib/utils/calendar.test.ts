@@ -11,13 +11,13 @@ const orbit = (id: string, nickname: string) =>
 
 describe('toDayItems', () => {
 	it('내 일정은 민트, 다른 사람의 일정은 그 사람의 색이다', () => {
-		const items = toDayItems([mine('a')], [orbit('b', '민수')]);
+		const items = toDayItems([mine('a')], [orbit('b', '민수')], personTone);
 		expect(items.map((i) => i.tone)).toEqual(['self', personTone('민수')]);
 		expect(items[1].detail).toBe('15:00–16:00 b · 민수');
 	});
 
 	it('다른 사람의 달력에서는 주인의 색을 쓴다', () => {
-		expect(toDayItems([mine('a')], [], '민수')[0].tone).toBe(personTone('민수'));
+		expect(toDayItems([mine('a')], [], personTone, '민수')[0].tone).toBe(personTone('민수'));
 	});
 });
 
@@ -25,7 +25,8 @@ describe('fitItems', () => {
 	const items = (n: number) =>
 		toDayItems(
 			Array.from({ length: n }, (_, i) => mine(String(i))),
-			[]
+			[],
+			personTone
 		);
 
 	it.each([
@@ -40,6 +41,8 @@ describe('fitItems', () => {
 
 describe('toDots', () => {
 	it('같은 사람의 일정이 여러 개여도 점은 하나다', () => {
-		expect(toDots(toDayItems([mine('a'), mine('b')], [orbit('c', '민수')]), 3)).toHaveLength(2);
+		expect(
+			toDots(toDayItems([mine('a'), mine('b')], [orbit('c', '민수')], personTone), 3)
+		).toHaveLength(2);
 	});
 });

@@ -1,13 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { personTone } from '$lib/utils/personTone';
+	import { toneOf } from '$lib/state/tones';
 
-	let {
-		name,
-		src,
-		size = 40,
-		me = name === page.data.user?.nickname
-	}: { name: string; src?: string | null; size?: number; me?: boolean } = $props();
+	let { name, src, size = 40 }: { name: string; src?: string | null; size?: number } = $props();
 
 	// 이미지를 불러오지 못하면 이름 첫 글자로 바꾼다.
 	let failedSrc = $state<string | null>(null);
@@ -24,7 +18,7 @@
 	/>
 {:else}
 	<span
-		class="avatar tone-{me ? 'self' : personTone(name)}"
+		class="avatar tone-{toneOf(name)}"
 		style:width="{size}px"
 		style:height="{size}px"
 		style:font-size="{size * 0.42}px"

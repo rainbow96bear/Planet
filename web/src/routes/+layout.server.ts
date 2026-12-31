@@ -1,7 +1,7 @@
 import { env } from '$env/dynamic/private';
 import { error } from '@sveltejs/kit';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
-import type { UserProfile } from '$lib/types/user';
+import type { Me } from '$lib/types/user';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ cookies, fetch, depends }) => {
@@ -17,5 +17,5 @@ export const load: LayoutServerLoad = async ({ cookies, fetch, depends }) => {
 	// 서버 장애를 로그아웃으로 보여주면 안 된다.
 	if (!res?.ok) error(503, '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 
-	return { user: (await res.json()) as UserProfile, operator };
+	return { user: (await res.json()) as Me, operator };
 };

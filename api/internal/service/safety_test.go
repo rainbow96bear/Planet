@@ -85,7 +85,7 @@ func TestBlock(t *testing.T) {
 		report("calendar", len(month) == 1, err)
 		_, err = events.GetVisibleEvent(eventIDs[owner], ids[viewer])
 		report("event", err == nil, nil)
-		explore, err := feeds.FindExploreFeed(ids[viewer], 50)
+		explore, err := feeds.FindExploreFeed(ids[viewer], dto.PageQuery{}, 50)
 		report("explore", slices.ContainsFunc(explore, func(r *dto.GetFeedResponse) bool { return r.ActorID == ids[owner] }), err)
 		found, err := users.SearchByKeyword(owner, ids[viewer])
 		report("search", len(found) == 1, err)
