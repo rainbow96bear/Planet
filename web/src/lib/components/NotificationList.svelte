@@ -99,8 +99,7 @@
 			<li>
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve()한 경로에 쿼리만 덧붙임 -->
 				<a
-					class="item"
-					class:unread={!n.is_read}
+					class={['item', { unread: !n.is_read }]}
 					href={n.event_start_at
 						? `${resolve('/')}?date=${toDateInput(new Date(n.event_start_at))}`
 						: n.type === 'orbit_requested'

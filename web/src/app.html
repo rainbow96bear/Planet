@@ -7,7 +7,7 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<meta name="apple-mobile-web-app-title" content="Planet" />
-		<script>
+		<script nonce="%sveltekit.nonce%">
 			// 앱 코드를 불러오기 전에 올 수 있는 이벤트라 여기서 받아 두고 state/install에서 쓴다.
 			addEventListener('beforeinstallprompt', (e) => {
 				e.preventDefault();

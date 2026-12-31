@@ -9,6 +9,7 @@ import (
 func RegisterRoutes(
 	r *gin.Engine,
 	passwordLogin bool,
+	internalAPIKey string,
 	authHandler AuthHandler,
 	eventHandler EventHandler,
 	userHandler UserHandler,
@@ -20,6 +21,9 @@ func RegisterRoutes(
 ) {
 
 	v1 := r.Group("/api/v1")
+	if internalAPIKey != "" {
+		v1.Use(middleware.RequireInternalKey(internalAPIKey))
+	}
 	{
 		auth := v1.Group("/auth")
 		{

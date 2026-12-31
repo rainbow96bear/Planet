@@ -27,8 +27,8 @@ type EventRepeat struct {
 
 type CreateEventRequest struct {
 	UserID       string           `json:"-"`
-	Title        string           `json:"title" binding:"required"`
-	Description  string           `json:"description"`
+	Title        string           `json:"title" binding:"required,max=255"`
+	Description  string           `json:"description" binding:"max=1000"`
 	StartAt      time.Time        `json:"start_at" binding:"required"`
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
@@ -52,8 +52,8 @@ type CreateEventResponse struct {
 type UpdateEventRequest struct {
 	ID           string           `json:"-"`
 	UserID       string           `json:"-"`
-	Title        string           `json:"title" binding:"required"`
-	Description  string           `json:"description"`
+	Title        string           `json:"title" binding:"required,max=255"`
+	Description  string           `json:"description" binding:"max=1000"`
 	StartAt      time.Time        `json:"start_at" binding:"required"`
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`

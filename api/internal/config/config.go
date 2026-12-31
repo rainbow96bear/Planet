@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -35,6 +36,8 @@ type AppConfig struct {
 	Env  string
 	// PasswordLogin은 아이디·비밀번호 가입과 로그인을 연다. 화면에서 쓰지 않는 개발용이라 기본은 꺼짐이다.
 	PasswordLogin bool
+	// InternalAPIKey는 웹 서버와 API 서버만 아는 값이다. 있으면 이 값을 보낸 요청만 받는다.
+	InternalAPIKey string
 }
 
 type DBConfig struct {
@@ -54,8 +57,13 @@ type TokenConfig struct {
 func (d DBConfig) DSN() string {
 	return fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=Asia/Seoul",
-		d.Host, d.Port, d.User, d.Password, d.Name, d.SSLMode,
+		quoteDSN(d.Host), quoteDSN(d.Port), quoteDSN(d.User), quoteDSN(d.Password), quoteDSN(d.Name), quoteDSN(d.SSLMode),
 	)
+}
+
+// quoteDSN은 비밀번호에 공백이나 따옴표가 있어도 다른 설정으로 해석되지 않게 감싼다.
+func quoteDSN(v string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(v) + "'"
 }
 
 // 로그 출력 시 패스워드 노출 방지
@@ -85,9 +93,10 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		App: AppConfig{
-			Port:          getEnv("PORT", "8080"),
-			Env:           getEnv("APP_ENV", "development"),
-			PasswordLogin: getEnv("PASSWORD_LOGIN", "false") == "true",
+			Port:           getEnv("PORT", "8080"),
+			Env:            getEnv("APP_ENV", "development"),
+			PasswordLogin:  getEnv("PASSWORD_LOGIN", "false") == "true",
+			InternalAPIKey: getEnv("INTERNAL_API_KEY", ""),
 		},
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
@@ -117,6 +126,11 @@ func Load() (*Config, error) {
 		},
 	}
 
+	if cfg.App.Env == "production" {
+		if err := cfg.validateProduction(); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
 }
 
@@ -143,11 +157,6 @@ func loadDotEnv() {
 	if err := godotenv.Load(envFile); err != nil {
 		_ = godotenv.Load(".env")
 	}
-}
-
-func loadSecretsFromVolume(secretDir string) {
-	log.Printf("secretDir: %v", secretDir)
-
 }
 
 func getEnv(key, fallback string) string {

@@ -33,8 +33,7 @@
 			</label>
 			<button
 				type="button"
-				class="terms-toggle"
-				class:open={termsOpen}
+				class={['terms-toggle', { open: termsOpen }]}
 				onclick={() => (termsOpen = !termsOpen)}
 				aria-expanded={termsOpen}
 			>
@@ -129,8 +128,7 @@
 			</label>
 			<button
 				type="button"
-				class="terms-toggle"
-				class:open={privacyOpen}
+				class={['terms-toggle', { open: privacyOpen }]}
 				onclick={() => (privacyOpen = !privacyOpen)}
 				aria-expanded={privacyOpen}
 			>

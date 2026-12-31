@@ -162,7 +162,7 @@
 				spellcheck="false"
 				aria-describedby="username-help"
 			/>
-			<span id="username-help" class="hint" class:ok={usernameOk} aria-live="polite"
+			<span id="username-help" class={['hint', { ok: usernameOk }]} aria-live="polite"
 				>{usernameMsg || '영문, 숫자, 언더바 4~20자. 나중에 바꿀 수 없습니다.'}</span
 			>
 		</label>

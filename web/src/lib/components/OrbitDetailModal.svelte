@@ -56,7 +56,8 @@
 	<h3 class="section-title">시간대별 Orbit 일정</h3>
 	<div class="chart" role="img" aria-label="하루 동안 시간대별 Orbit 일정 수">
 		{#each densityBuckets as count, i (i)}
-			<span class:active={isActive(i)} style:height="{Math.max((count / max) * 100, 4)}%"></span>
+			<span class={{ active: isActive(i) }} style:height="{Math.max((count / max) * 100, 4)}%"
+			></span>
 		{/each}
 	</div>
 	<div class="hours" aria-hidden="true">

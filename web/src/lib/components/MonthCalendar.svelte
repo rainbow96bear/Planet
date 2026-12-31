@@ -26,26 +26,22 @@
 	const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 	const blanks = $derived(new Date(year, month - 1, 1).getDay());
-	const days = $derived(
-		Array.from(
-			{ length: new Date(year, month, 0).getDate() },
-			(_, i) => new Date(year, month - 1, i + 1)
-		)
+	const cells = $derived(
+		Array.from({ length: new Date(year, month, 0).getDate() }, (_, i) => {
+			const d = new Date(year, month - 1, i + 1);
+			return { d, mine: eventsOn(d), orbit: orbitEventsOn(d) };
+		})
 	);
 </script>
 
 <div class="weekdays" aria-hidden="true">
-	{#each WEEKDAYS as w, i (w)}<span class:sun={i === 0} class:sat={i === 6}>{w}</span>{/each}
+	{#each WEEKDAYS as w, i (w)}<span class={{ sun: i === 0, sat: i === 6 }}>{w}</span>{/each}
 </div>
 
-<div class="grid" class:busy aria-busy={busy}>
-	{#each days as d, i (d.getTime())}
-		{@const mine = eventsOn(d)}
-		{@const orbit = orbitEventsOn(d)}
+<div class={['grid', { busy }]} aria-busy={busy}>
+	{#each cells as { d, mine, orbit }, i (d.getTime())}
 		<button
-			class="cell"
-			class:selected={isSameDay(d, selected)}
-			class:today={isSameDay(d, today)}
+			class={['cell', { selected: isSameDay(d, selected), today: isSameDay(d, today) }]}
 			style:grid-column-start={i === 0 ? blanks + 1 : undefined}
 			onclick={() => onSelect(d)}
 			aria-pressed={isSameDay(d, selected)}
@@ -53,12 +49,10 @@
 				? `, Orbit 일정 ${orbit.length}개`
 				: ''}"
 		>
-			<span class="num" class:sun={d.getDay() === 0} class:sat={d.getDay() === 6}
-				>{d.getDate()}</span
-			>
+			<span class={['num', { sun: d.getDay() === 0, sat: d.getDay() === 6 }]}>{d.getDate()}</span>
 			<span class="titles">
 				{#each mine.slice(0, MAX_TITLES) as event (event.id)}
-					<span class="title" class:done={event.is_completed}>{event.title}</span>
+					<span class={['title', { done: event.is_completed }]}>{event.title}</span>
 				{/each}
 				{#if mine.length > MAX_TITLES}<span class="more">+{mine.length - MAX_TITLES}</span>{/if}
 			</span>

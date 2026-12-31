@@ -134,8 +134,14 @@ func main() {
 	// 500 에러가 전혀 남지 않는 문제가 있었다. slogRecovery가 panic을 흡수해서
 	// 정상적으로 500을 반환해야 바깥쪽 로거가 그 status를 로깅할 수 있다.
 	r := gin.New()
+	// 요청이 보낸 X-Forwarded-For를 그대로 믿으면 로그의 IP를 속일 수 있다.
+	if err := r.SetTrustedProxies(nil); err != nil {
+		slog.Error("failed to set trusted proxies", "error", err)
+		os.Exit(1)
+	}
 	r.Use(slogRequestLogger())
 	r.Use(slogRecovery())
+	r.Use(limitBody)
 
 	// 로컬 스토리지에 저장된 파일 서빙 (프로덕션 스토리지로 교체되면 이 라인은 제거)
 	// nosniff: 브라우저가 업로드 파일을 HTML 등 다른 형식으로 추측해 실행하지 못하게 한다.
@@ -147,6 +153,7 @@ func main() {
 	handler.RegisterRoutes(
 		r,
 		cfg.App.PasswordLogin,
+		cfg.App.InternalAPIKey,
 		authHandler,
 		eventHandler,
 		userHandler,
@@ -160,6 +167,11 @@ func main() {
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%s", cfg.App.Port),
 		Handler: r,
+		// 아주 느리게 보내거나 받으며 연결을 붙잡아 두는 요청을 끊는다.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
 	go func() {
@@ -193,6 +205,14 @@ func main() {
 	<-remindersDone
 	pushSvc.Close(ctx)
 	slog.Info("server exited")
+}
+
+// 가장 큰 요청인 프로필 이미지(5MB)보다 넉넉한 크기. 더 작은 제한은 핸들러가 따로 둔다.
+const maxBodySize = 8 << 20
+
+func limitBody(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodySize)
+	c.Next()
 }
 
 // slogRequestLogger는 각 HTTP 요청을 slog로 구조화해서 남긴다.

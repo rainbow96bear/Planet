@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { GO_API_URL } from '$env/static/private';
+import { callApi } from '$lib/server/api';
 import { setSessionCookies } from '$lib/server/fetchWithRefresh';
 import { takeNext } from '$lib/server/loginNext';
 
@@ -10,7 +10,7 @@ export const POST: RequestHandler = async ({ request, fetch, cookies }) => {
 		return json({ error: { message: '로그인 정보가 만료됐습니다' } }, { status: 401 });
 	}
 
-	const res = await fetch(`${GO_API_URL}/api/v1/auth/signup/oauth`, {
+	const res = await callApi(fetch, '/auth/signup/oauth', {
 		method: 'POST',
 		// Content-Type은 fetch가 FormData를 보고 boundary와 함께 정한다.
 		headers: { Authorization: `Bearer ${tempToken}` },
