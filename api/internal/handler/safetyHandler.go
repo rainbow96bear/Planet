@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -27,31 +27,26 @@ func NewSafetyHandler(blockSvc service.BlockService, reportSvc service.ReportSer
 }
 
 func (h *safetyHandler) Block(c *gin.Context) {
-	err := h.blockSvc.Block(c.GetString("userID"), c.Param("userid"))
-	switch {
-	case errors.Is(err, service.ErrSelfBlock):
-		pkg.Fail(c, 400, err.Error())
-	case errors.Is(err, service.ErrUserNotFound):
-		pkg.Fail(c, 404, err.Error())
-	case err != nil:
-		pkg.Fail(c, 500, "차단하지 못했습니다")
-	default:
-		c.Status(204)
+	err := h.blockSvc.Block(c.Request.Context(), c.GetString("userID"), c.Param("userid"))
+	if err != nil {
+		pkg.FailErr(c, err, errcode.BlockFailed)
+		return
 	}
+	c.Status(204)
 }
 
 func (h *safetyHandler) Unblock(c *gin.Context) {
-	if err := h.blockSvc.Unblock(c.GetString("userID"), c.Param("userid")); err != nil {
-		pkg.Fail(c, 500, "차단을 해제하지 못했습니다")
+	if err := h.blockSvc.Unblock(c.Request.Context(), c.GetString("userID"), c.Param("userid")); err != nil {
+		pkg.FailErr(c, err, errcode.UnblockFailed)
 		return
 	}
 	c.Status(204)
 }
 
 func (h *safetyHandler) GetBlocked(c *gin.Context) {
-	users, err := h.blockSvc.GetBlocked(c.GetString("userID"))
+	users, err := h.blockSvc.GetBlocked(c.Request.Context(), c.GetString("userID"))
 	if err != nil {
-		pkg.Fail(c, 500, "목록을 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.BlockListFailed)
 		return
 	}
 	pkg.Success(c, 200, users)
@@ -65,17 +60,10 @@ func (h *safetyHandler) CreateReport(c *gin.Context) {
 	}
 	req.ReporterID = c.GetString("userID")
 
-	err := h.reportSvc.Create(&req)
-	switch {
-	case errors.Is(err, service.ErrSelfReport):
-		pkg.Fail(c, 400, err.Error())
-	case errors.Is(err, service.ErrUserNotFound), errors.Is(err, service.ErrEventNotFound):
-		pkg.Fail(c, 404, err.Error())
-	case errors.Is(err, service.ErrTooManyReports):
-		pkg.Fail(c, 429, err.Error())
-	case err != nil:
-		pkg.Fail(c, 500, "신고를 보내지 못했습니다")
-	default:
-		c.Status(204)
+	err := h.reportSvc.Create(c.Request.Context(), &req)
+	if err != nil {
+		pkg.FailErr(c, err, errcode.ReportFailed)
+		return
 	}
+	c.Status(204)
 }

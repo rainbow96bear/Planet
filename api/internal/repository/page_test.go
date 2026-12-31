@@ -56,10 +56,10 @@ func TestReadPages(t *testing.T) {
 		return items, err
 	}
 	for name, find := range map[string]func(dto.PageQuery) ([]item, error){
-		"피드": func(p dto.PageQuery) ([]item, error) { return feedItems(feeds.FindFeed(me.ID, p, 10)) },
-		"탐색": func(p dto.PageQuery) ([]item, error) { return feedItems(feeds.FindExploreFeed("", p, 10)) },
+		"피드": func(p dto.PageQuery) ([]item, error) { return feedItems(feeds.FindFeed(t.Context(), me.ID, p, 10)) },
+		"탐색": func(p dto.PageQuery) ([]item, error) { return feedItems(feeds.FindExploreFeed(t.Context(), "", p, 10)) },
 		"알림": func(p dto.PageQuery) ([]item, error) {
-			list, err := notifications.FindList(me.ID, p, 10)
+			list, err := notifications.FindList(t.Context(), me.ID, p, 10)
 			var items []item
 			for _, n := range list {
 				items = append(items, item{n.ID, n.CreatedAt})
@@ -99,7 +99,7 @@ func TestReadPages(t *testing.T) {
 		}
 	}
 
-	list, err := feeds.FindFeed(me.ID, dto.PageQuery{}, 50)
+	list, err := feeds.FindFeed(t.Context(), me.ID, dto.PageQuery{}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestNotificationList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := NewNotificationRepository(db).FindList(me.ID, dto.PageQuery{}, 10)
+	list, err := NewNotificationRepository(db).FindList(t.Context(), me.ID, dto.PageQuery{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

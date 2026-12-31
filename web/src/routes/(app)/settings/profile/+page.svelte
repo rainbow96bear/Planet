@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { errorText } from '$lib/api/client';
 	import { logout } from '$lib/api/auth';
 	import { deleteProfileImage, updateProfile, uploadProfileImage } from '$lib/api/user';
 	import AccountPage from '$lib/components/AccountPage.svelte';
@@ -36,7 +37,7 @@
 		try {
 			await action();
 		} catch (e) {
-			error = e instanceof Error ? e.message : '처리에 실패했습니다.';
+			error = errorText(e, '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = null;
 		}
@@ -47,9 +48,13 @@
 		const file = input.files?.[0];
 		input.value = ''; // 같은 파일을 다시 고를 수 있게 비운다
 		if (!file) return;
+		if (!file.type.startsWith('image/')) error = '이미지 파일만 올릴 수 있습니다.';
+		else if (file.size > MAX_IMAGE_SIZE) error = '이미지 크기는 5MB 이하여야 합니다.';
+		else uploadImage(file);
+	}
+
+	function uploadImage(file: File) {
 		run('image', async () => {
-			if (!file.type.startsWith('image/')) throw new Error('이미지 파일만 올릴 수 있습니다.');
-			if (file.size > MAX_IMAGE_SIZE) throw new Error('이미지 크기는 5MB 이하여야 합니다.');
 			await uploadProfileImage(user.id, file);
 			await invalidate('app:user');
 			toast.show('사진을 바꿨습니다.');
@@ -65,9 +70,9 @@
 
 	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
+		error = validateNickname(nickname.trim());
+		if (error) return;
 		run('save', async () => {
-			const invalid = validateNickname(nickname.trim());
-			if (invalid) throw new Error(invalid);
 			await updateProfile(user.id, { nickname: nickname.trim(), orbit_approval: orbitApproval });
 			await invalidate('app:user');
 			toast.show('저장했습니다.');

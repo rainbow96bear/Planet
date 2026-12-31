@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { errorText, faultRef } from '$lib/api/client';
 	import { updatePushSettings } from '$lib/api/notification';
 	import AccountPage from '$lib/components/AccountPage.svelte';
+	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
 	import PushToggle from '$lib/components/PushToggle.svelte';
 	import { push } from '$lib/state/push.svelte';
+	import type { ErrorRef } from '$lib/utils/errorRef';
 	import type { PushSettings } from '$lib/types/notification';
 
 	const TYPES: { key: keyof PushSettings; label: string; help: string }[] = [
@@ -15,14 +18,16 @@
 
 	let settings = $state<PushSettings | null>(null);
 	let failed = $state(false);
+	let failedRef = $state<ErrorRef>();
 	let error = $state('');
 
 	async function load() {
 		failed = false;
 		try {
 			settings = await push.load();
-		} catch {
+		} catch (e) {
 			failed = true;
+			failedRef = faultRef(e);
 		}
 	}
 	onMount(load);
@@ -34,9 +39,9 @@
 		error = '';
 		try {
 			await updatePushSettings({ [key]: next });
-		} catch {
+		} catch (e) {
 			settings[key] = !next;
-			error = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+			error = errorText(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		}
 	}
 </script>
@@ -47,6 +52,7 @@
 	{#if failed}
 		<div class="empty">
 			<strong>설정을 불러오지 못했습니다</strong>
+			<ErrorNumber of={failedRef} />
 			<button class="btn" onclick={load}>다시 시도</button>
 		</div>
 	{:else if !settings}

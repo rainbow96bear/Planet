@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -35,9 +35,9 @@ func (h *notificationHandler) GetNotifications(c *gin.Context) {
 	if !ok {
 		return
 	}
-	notifications, err := h.notificationSvc.GetNotifications(userID, page)
+	notifications, err := h.notificationSvc.GetNotifications(c.Request.Context(), userID, page)
 	if err != nil {
-		pkg.Fail(c, 500, "알림을 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.NotiListFailed)
 		return
 	}
 
@@ -47,9 +47,9 @@ func (h *notificationHandler) GetNotifications(c *gin.Context) {
 func (h *notificationHandler) GetUnreadCount(c *gin.Context) {
 	userID := c.GetString("userID")
 
-	result, err := h.notificationSvc.GetUnreadCount(userID)
+	result, err := h.notificationSvc.GetUnreadCount(c.Request.Context(), userID)
 	if err != nil {
-		pkg.Fail(c, 500, "알림 수를 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.NotiCountFailed)
 		return
 	}
 
@@ -59,8 +59,8 @@ func (h *notificationHandler) GetUnreadCount(c *gin.Context) {
 func (h *notificationHandler) MarkAllAsRead(c *gin.Context) {
 	userID := c.GetString("userID")
 
-	if err := h.notificationSvc.MarkAllAsRead(userID); err != nil {
-		pkg.Fail(c, 500, "읽음 처리에 실패했습니다")
+	if err := h.notificationSvc.MarkAllAsRead(c.Request.Context(), userID); err != nil {
+		pkg.FailErr(c, err, errcode.NotiReadFailed)
 		return
 	}
 
@@ -68,9 +68,9 @@ func (h *notificationHandler) MarkAllAsRead(c *gin.Context) {
 }
 
 func (h *notificationHandler) GetSettings(c *gin.Context) {
-	settings, err := h.pushSvc.GetSettings(c.GetString("userID"))
+	settings, err := h.pushSvc.GetSettings(c.Request.Context(), c.GetString("userID"))
 	if err != nil {
-		pkg.Fail(c, 500, "알림 설정을 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.NotiSettingsLoadFailed)
 		return
 	}
 	pkg.Success(c, 200, settings)
@@ -82,8 +82,8 @@ func (h *notificationHandler) UpdateSettings(c *gin.Context) {
 		pkg.FailBinding(c, err)
 		return
 	}
-	if err := h.pushSvc.UpdateSettings(c.GetString("userID"), &req); err != nil {
-		pkg.Fail(c, 500, "알림 설정을 저장하지 못했습니다")
+	if err := h.pushSvc.UpdateSettings(c.Request.Context(), c.GetString("userID"), &req); err != nil {
+		pkg.FailErr(c, err, errcode.NotiSettingsSaveFailed)
 		return
 	}
 	c.Status(204)
@@ -95,13 +95,9 @@ func (h *notificationHandler) SavePushSubscription(c *gin.Context) {
 		pkg.FailBinding(c, err)
 		return
 	}
-	err := h.pushSvc.Subscribe(c.GetString("userID"), &req)
-	if errors.Is(err, service.ErrInvalidPushSubscription) {
-		pkg.Fail(c, 400, err.Error())
-		return
-	}
+	err := h.pushSvc.Subscribe(c.Request.Context(), c.GetString("userID"), &req)
 	if err != nil {
-		pkg.Fail(c, 500, "알림을 켜지 못했습니다")
+		pkg.FailErr(c, err, errcode.PushOnFailed)
 		return
 	}
 	c.Status(204)
@@ -113,8 +109,8 @@ func (h *notificationHandler) DeletePushSubscription(c *gin.Context) {
 		pkg.FailBinding(c, err)
 		return
 	}
-	if err := h.pushSvc.Unsubscribe(c.GetString("userID"), req.Endpoint); err != nil {
-		pkg.Fail(c, 500, "알림을 끄지 못했습니다")
+	if err := h.pushSvc.Unsubscribe(c.Request.Context(), c.GetString("userID"), req.Endpoint); err != nil {
+		pkg.FailErr(c, err, errcode.PushOffFailed)
 		return
 	}
 	c.Status(204)

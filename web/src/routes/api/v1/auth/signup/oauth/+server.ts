@@ -4,10 +4,16 @@ import { callApi } from '$lib/server/api';
 import { setSessionCookies } from '$lib/server/fetchWithRefresh';
 import { takeNext } from '$lib/server/loginNext';
 
-export const POST: RequestHandler = async ({ request, fetch, cookies }) => {
+export const POST: RequestHandler = async ({ request, fetch, cookies, locals }) => {
 	const tempToken = cookies.get('temp_token');
 	if (!tempToken) {
-		return json({ error: { message: '로그인 정보가 만료됐습니다' } }, { status: 401 });
+		// API의 AUTH-202와 같은 오류
+		const error = {
+			code: 'AUTH-202',
+			message: '로그인 정보가 만료됐습니다',
+			request_id: locals.requestId
+		};
+		return json({ error }, { status: 401 });
 	}
 
 	const res = await callApi(fetch, '/auth/signup/oauth', {

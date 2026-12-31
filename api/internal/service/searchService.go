@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"log/slog"
 	"planet/internal/dto"
 	"planet/internal/repository"
@@ -9,7 +10,7 @@ import (
 )
 
 type SearchService interface {
-	SearchUsers(*dto.SearchUsersRequest) ([]*dto.SearchUsersResponse, error)
+	SearchUsers(ctx context.Context, req *dto.SearchUsersRequest) ([]*dto.SearchUsersResponse, error)
 }
 
 type searchService struct {
@@ -30,10 +31,10 @@ func NewSearchService(
 	}
 }
 
-func (s *searchService) SearchUsers(req *dto.SearchUsersRequest) ([]*dto.SearchUsersResponse, error) {
-	users, err := s.userRepo.SearchByKeyword(req.Q, req.RequesterUserId)
+func (s *searchService) SearchUsers(ctx context.Context, req *dto.SearchUsersRequest) ([]*dto.SearchUsersResponse, error) {
+	users, err := s.userRepo.SearchByKeyword(ctx, req.Q, req.RequesterUserId)
 	if err != nil {
-		slog.Error("failed to search users", "query", req.Q, "error", err)
+		slog.ErrorContext(ctx, "failed to search users", "query", req.Q, "error", err)
 		return nil, err
 	}
 
@@ -43,8 +44,8 @@ func (s *searchService) SearchUsers(req *dto.SearchUsersRequest) ([]*dto.SearchU
 		for i, u := range users {
 			ids[i] = u.ID
 		}
-		if orbiting, err = s.orbitRepo.AcceptedAmong(req.RequesterUserId, ids); err != nil {
-			slog.Error("failed to check orbit status", "requester_id", req.RequesterUserId, "error", err)
+		if orbiting, err = s.orbitRepo.AcceptedAmong(ctx, req.RequesterUserId, ids); err != nil {
+			slog.ErrorContext(ctx, "failed to check orbit status", "requester_id", req.RequesterUserId, "error", err)
 			return nil, err
 		}
 	}

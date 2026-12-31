@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorText } from '$lib/api/client';
 	import { push } from '$lib/state/push.svelte';
 	import InstallCard from './InstallCard.svelte';
 
@@ -12,8 +13,7 @@
 		try {
 			await (input.checked ? push.enable() : push.disable());
 		} catch (e) {
-			console.error(e);
-			error = '알림 설정을 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.';
+			error = errorText(e, '알림 설정을 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = false;
 			input.checked = push.status === 'on'; // 권한을 거절했으면 다시 꺼진 상태로

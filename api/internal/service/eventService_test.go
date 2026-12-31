@@ -20,7 +20,7 @@ func TestSetCompletionIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	created, err := svc.CreateEvent(&dto.CreateEventRequest{UserID: user.ID, Title: "t", StartAt: start, EndAt: start.Add(time.Hour)})
+	created, err := svc.CreateEvent(t.Context(), &dto.CreateEventRequest{UserID: user.ID, Title: "t", StartAt: start, EndAt: start.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func TestSetCompletionIsIdempotent(t *testing.T) {
 		{user.ID, false, false, false, 0},
 		{user.ID, false, false, false, 0},
 	} {
-		err := svc.SetCompletion(&dto.SetCompletionRequest{ID: created.ID, UserID: step.userID, IsCompleted: &step.completed})
+		err := svc.SetCompletion(t.Context(), &dto.SetCompletionRequest{ID: created.ID, UserID: step.userID, IsCompleted: &step.completed})
 		if (err != nil) != step.wantErr {
 			t.Fatalf("%+v: err = %v", step, err)
 		}
-		event, err := events.GetEventByID(created.ID)
+		event, err := events.GetEventByID(t.Context(), created.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

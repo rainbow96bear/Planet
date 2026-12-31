@@ -1,8 +1,9 @@
 package handler
 
 import (
-	"errors"
+	"context"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/pkg"
 	"planet/internal/service"
@@ -38,24 +39,17 @@ func incoming(c *gin.Context) *dto.OrbitRequest {
 }
 
 func (h *orbitHandler) Enter(c *gin.Context) {
-	res, err := h.orbitSvc.Enter(outgoing(c))
-	switch {
-	case errors.Is(err, service.ErrSelfOrbit):
-		pkg.Fail(c, 400, err.Error())
-	case errors.Is(err, service.ErrUserBlocked):
-		pkg.Fail(c, 409, err.Error())
-	case errors.Is(err, service.ErrUserNotFound), errors.Is(err, service.ErrUserUnavailable):
-		pkg.Fail(c, 404, err.Error())
-	case err != nil:
-		pkg.Fail(c, 500, "Orbit에 실패했습니다")
-	default:
-		pkg.Success(c, 200, res)
+	res, err := h.orbitSvc.Enter(c.Request.Context(), outgoing(c))
+	if err != nil {
+		pkg.FailErr(c, err, errcode.OrbitFailed)
+		return
 	}
+	pkg.Success(c, 200, res)
 }
 
 func (h *orbitHandler) Leave(c *gin.Context) {
-	if err := h.orbitSvc.Remove(outgoing(c)); err != nil {
-		pkg.Fail(c, 500, "Orbit 해제에 실패했습니다")
+	if err := h.orbitSvc.Remove(c.Request.Context(), outgoing(c)); err != nil {
+		pkg.FailErr(c, err, errcode.OrbitLeaveFailed)
 		return
 	}
 	pkg.Success(c, 200, dto.OrbitStatusResponse{OrbitStatus: model.OrbitStatusNone})
@@ -64,7 +58,7 @@ func (h *orbitHandler) Leave(c *gin.Context) {
 func (h *orbitHandler) GetOrbiters(c *gin.Context) { listOrbitUsers(c, h.orbitSvc.GetOrbiters) }
 func (h *orbitHandler) GetOrbiting(c *gin.Context) { listOrbitUsers(c, h.orbitSvc.GetOrbiting) }
 
-func listOrbitUsers(c *gin.Context, find func(*dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error)) {
+func listOrbitUsers(c *gin.Context, find func(context.Context, *dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error)) {
 	var req dto.GetOrbitUsersRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		pkg.FailBinding(c, err)
@@ -72,30 +66,26 @@ func listOrbitUsers(c *gin.Context, find func(*dto.GetOrbitUsersRequest) ([]*dto
 	}
 	req.UserID = c.GetString("userID")
 
-	users, err := find(&req)
+	users, err := find(c.Request.Context(), &req)
 	if err != nil {
-		pkg.Fail(c, 500, "목록을 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.OrbitListFailed)
 		return
 	}
 	pkg.Success(c, 200, users)
 }
 
 func (h *orbitHandler) AcceptOrbiter(c *gin.Context) {
-	err := h.orbitSvc.Accept(incoming(c))
-	if errors.Is(err, service.ErrOrbitRequestNotFound) {
-		pkg.Fail(c, 404, err.Error())
-		return
-	}
+	err := h.orbitSvc.Accept(c.Request.Context(), incoming(c))
 	if err != nil {
-		pkg.Fail(c, 500, "요청 수락에 실패했습니다")
+		pkg.FailErr(c, err, errcode.OrbitAcceptFailed)
 		return
 	}
 	c.Status(204)
 }
 
 func (h *orbitHandler) RemoveOrbiter(c *gin.Context) {
-	if err := h.orbitSvc.Remove(incoming(c)); err != nil {
-		pkg.Fail(c, 500, "처리에 실패했습니다")
+	if err := h.orbitSvc.Remove(c.Request.Context(), incoming(c)); err != nil {
+		pkg.FailErr(c, err, errcode.OrbitRemoveFailed)
 		return
 	}
 	c.Status(204)

@@ -21,7 +21,7 @@ Planet 백엔드(Go)에서 로그를 남길 때 따르는 규칙: **패키지 �
 |---|---|---|
 | repository | ❌ | DB 에러를 그대로 위로 반환. 여기서 찍으면 service에서 같은 에러가 또 찍혀 중복됨 |
 | **service** | ✅ 유일한 위치 | 비즈니스 판단(성공/실패, 권한, 데이터 정합성)이 일어나는 곳 |
-| handler | ❌ | `slogRequestLogger` 미들웨어가 요청 단위(method/path/status/latency)로 이미 커버 |
+| handler | ❌ | `middleware.LogRequests`가 요청마다 한 줄로 결과와 오류 코드를 남김 |
 
 **동일 오류 중복 기록 방지 규칙**
 - 하나의 에러는 그 에러를 "처리"하는 계층에서 딱 한 번만 로그한다. 처리한다는 건 로그를 남기고 그대로 반환하거나, 사용자용 메시지로 바꿔서 반환하는 것을 말한다.
@@ -30,12 +30,14 @@ Planet 백엔드(Go)에서 로그를 남길 때 따르는 규칙: **패키지 �
 
 ## 2. 기록 양식
 
+요청을 처리하는 코드에서는 이름 끝에 `Context`가 붙은 함수를 쓰고 `ctx`를 넘긴다. 그래야 `request_id`가 붙어 같은 요청의 로그를 모아 볼 수 있다. 서버 시작처럼 요청과 무관한 곳에서만 `slog.Info` 등을 쓴다.
+
 ```go
-slog.레벨("무엇을 하려다 성공/실패했는지", "관련_id", 값, ..., "error", err)
+slog.레벨Context(ctx, "무엇을 하려다 성공/실패했는지", "관련_id", 값, ..., "error", err)
 ```
 
 **규칙**
-- 메시지는 영어 소문자, 동사 원형으로 작성한다. 예: `"failed to create task"`, `"login success"`, `"unauthorized delete attempt"`
+- 메시지는 영어 소문자, 동사 원형으로 작성한다. 예: `"failed to create event"`, `"login success"`, `"unauthorized delete attempt"`
 - 필드 순서: 메시지 → 관련 엔티티 ID들 → (실패 시) 마지막에 `"error", err`
 - 필드 이름은 프로젝트 전체에서 통일해서 재사용한다. 새로 만들지 말고 아래 표에서 고른다.
 
@@ -45,26 +47,19 @@ slog.레벨("무엇을 하려다 성공/실패했는지", "관련_id", 값, ...,
 | `user_id` | 요청/작업 주체의 사용자 ID |
 | `requester_id` | 조회를 요청한 사람 (대상과 다를 때) |
 | `receiver_id` / `actor_id` | 알림 등에서 받는 사람 / 행동한 사람 |
-| `task_id`, `notification_id` 등 | 관련 리소스 ID |
+| `event_id`, `notification_id` 등 | 관련 리소스 ID |
 
 **예시**
 
 ```go
 // 실패
-if err := s.taskRepo.CreateTask(tx, task); err != nil {
-	slog.Error("failed to create task", "user_id", req.UserID, "error", err)
+if err := s.eventRepo.CreateEvents(ctx, tx, events); err != nil {
+	slog.ErrorContext(ctx, "failed to create event", "user_id", req.UserID, "error", err)
 	return nil, err
 }
 
 // 성공 (error 필드 없음)
-slog.Info("task created", "task_id", task.ID, "user_id", req.UserID)
-
-// 보안/권한 관련
-slog.Warn("unauthorized delete attempt",
-	"task_id", req.ID,
-	"owner_id", task.UserID,
-	"requester_id", req.UserID,
-)
+slog.InfoContext(ctx, "user created", "user_id", user.ID, "username", user.Username)
 ```
 
 **절대 로그에 남기지 않는 것**: 비밀번호(평문/해시 모두), Access/Refresh Token 전체 값, OAuth Secret, 쿠키/세션 값, 그 외 개인정보.
@@ -80,20 +75,22 @@ slog.Warn("unauthorized delete attempt",
 
 **주의**: 고빈도 조회(피드/검색/알림 폴링)나 자주 반복되는 쓰기 액션(좋아요, 팔로우, 완료 토글)은 **성공 로그를 남기지 않는다** — Error/Warn만. 매번 찍으면 로그가 순식간에 노이즈가 된다. 가입·로그인·삭제처럼 드물고 감사 가치가 있는 액션만 성공까지 Info로 남긴다.
 
-## 4. JSON 로그 출력 형식
+## 4. 자동으로 남는 로그
 
-Cloud Run에 찍히는 로그 한 줄은 대략 다음 필드를 가진다 (slog JSON 핸들러 기본 + `severity` 매핑):
+직접 쓰지 않아도 아래 로그는 남는다. 모두 JSON 한 줄이다.
 
-```json
-{
-  "time": "2026-09-14T12:34:56.789Z",
-  "severity": "ERROR",
-  "msg": "failed to create task",
-  "user_id": "u_123",
-  "error": "duplicate key value violates unique constraint"
-}
-```
+| `msg` | 언제 | 볼 것 |
+|---|---|---|
+| `http request` | 요청이 끝날 때마다 | `route`, `status`, `latency_ms`, `db_ms`, `db_queries`, `code`, `error` |
+| `slow query` | DB 조회가 0.2초를 넘을 때 | `duration_ms`, `sql` (값은 `?`로 가림) |
+| `panic recovered` | 코드 버그로 처리가 멈췄을 때 | `stack` |
+| `browser error` | 브라우저에서 오류가 났을 때 | `page`, `error`, `browser` |
 
-## 5. 향후 개선 (미구현)
+- `request_id`는 화면에 보이는 오류 번호의 뒷부분이다. 웹 서버가 정해 `X-Request-ID`로 API에 넘긴다.
+- `route`는 `/api/v1/events/:event_id`처럼 묶인 주소라 기능별로 모아 볼 때 쓴다.
+- 1초 넘게 걸린 요청은 성공해도 Warn으로 남는다.
+- `/health`와 안 읽은 알림 수 확인은 정상이면 남기지 않는다. 가장 자주 오는 요청이라 로그 비용만 늘린다.
 
-- **요청 상관관계(request_id)**: 현재 `slogRequestLogger`가 찍는 요청 단위 로그와 service에서 찍는 비즈니스 로그를 하나의 요청으로 묶어줄 공통 식별자가 없음. Gin 미들웨어에서 요청마다 ID를 발급해 context로 전달하고, 모든 로그에 `request_id` 필드를 포함시키는 구조를 추후 도입 예정.
+GORM의 기본 로거는 쓰지 않는다. SQL에 값이 그대로 들어가 일정 제목 같은 개인정보가 남기 때문이다 (`internal/database/logger.go`).
+
+오류 번호로 로그를 찾는 방법과 코드 목록은 [ERRORS.md](./ERRORS.md)에 있다.

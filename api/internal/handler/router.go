@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"planet/internal/errcode"
 	"planet/internal/middleware"
+	"planet/internal/pkg"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,6 +25,7 @@ func RegisterRoutes(
 ) {
 
 	r.GET(HealthPath, systemHandler.Health)
+	r.NoRoute(func(c *gin.Context) { pkg.Fail(c, errcode.NoRoute) })
 
 	v1 := r.Group("/api/v1", requireValidIDs)
 	if internalAPIKey != "" {
@@ -30,6 +33,7 @@ func RegisterRoutes(
 	}
 	{
 		v1.GET("/config", systemHandler.GetConfig)
+		v1.POST("/client-errors", middleware.OptionalAuthMiddleware(), systemHandler.ReportClientError)
 
 		auth := v1.Group("/auth")
 		{

@@ -35,7 +35,7 @@ func (s *ReminderService) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := s.SendDue(ctx, time.Now()); err != nil {
-			slog.Error("failed to send reminders", "error", err)
+			slog.ErrorContext(ctx, "failed to send reminders", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -47,11 +47,12 @@ func (s *ReminderService) Run(ctx context.Context) {
 
 // SendDue는 now까지 알릴 시각이 된 일정을 모두 처리한다.
 func (s *ReminderService) SendDue(ctx context.Context, now time.Time) error {
+	work := context.WithoutCancel(ctx) // 서버를 끄는 중이어도 시작한 묶음은 끝낸다
 	for ctx.Err() == nil {
 		var claimed int
 		var due []*model.Event
-		err := s.db.Transaction(func(tx *gorm.DB) error {
-			events, err := s.eventRepo.ClaimDueReminders(tx, now, reminderBatch)
+		err := s.db.WithContext(work).Transaction(func(tx *gorm.DB) error {
+			events, err := s.eventRepo.ClaimDueReminders(work, tx, now, reminderBatch)
 			if err != nil {
 				return err
 			}
@@ -61,10 +62,10 @@ func (s *ReminderService) SendDue(ctx context.Context, now time.Time) error {
 					continue
 				}
 				// 시간을 바꿔 다시 알릴 때도 목록 맨 위에 새로 나타나도록 이전 알림을 지운다.
-				if err := s.notificationRepo.DeleteByActorAndEvent(tx, e.UserID, e.ID, model.NotificationTypeEventReminder); err != nil {
+				if err := s.notificationRepo.DeleteByActorAndEvent(work, tx, e.UserID, e.ID, model.NotificationTypeEventReminder); err != nil {
 					return err
 				}
-				if err := s.notificationRepo.Upsert(tx, &model.Notification{
+				if err := s.notificationRepo.Upsert(work, tx, &model.Notification{
 					ReceiverID: e.UserID,
 					ActorID:    e.UserID,
 					TargetID:   e.ID,
@@ -81,7 +82,7 @@ func (s *ReminderService) SendDue(ctx context.Context, now time.Time) error {
 			return err
 		}
 		for _, e := range due {
-			s.pusher.PushReminder(e, now)
+			s.pusher.PushReminder(work, e, now)
 		}
 		if claimed < reminderBatch {
 			return nil

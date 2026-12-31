@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { failLoad } from '$lib/server/fail';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
 import type { EventDetail } from '$lib/types/event';
 import type { PageServerLoad } from './$types';
@@ -11,9 +12,9 @@ export const load: PageServerLoad = async ({ params, fetch, cookies, parent }) =
 		{ method: 'GET' },
 		cookies,
 		fetch
-	).catch(() => null);
+	);
 	// 비공개 일정이 있다는 사실도 알리지 않도록 삭제된 일정과 똑같이 안내한다.
-	if (res?.status === 404) {
+	if (res.status === 404) {
 		error(
 			404,
 			user
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async ({ params, fetch, cookies, parent }) =
 				: '삭제됐거나 공개되지 않은 일정입니다. 로그인하면 볼 수 있는 일정일 수도 있습니다.'
 		);
 	}
-	if (!res?.ok) error(502, '일정을 불러오지 못했습니다.');
+	if (!res.ok) await failLoad(res, '일정을 불러오지 못했습니다.');
 
 	return { event: (await res.json()) as EventDetail };
 };

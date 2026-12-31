@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"log/slog"
 	"planet/internal/dto"
 	"planet/internal/repository"
@@ -12,8 +13,8 @@ import (
 const feedPageSize = 20
 
 type FeedService interface {
-	GetFeed(userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error)
-	GetExploreFeed(userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error)
+	GetFeed(ctx context.Context, userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error)
+	GetExploreFeed(ctx context.Context, userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error)
 }
 
 type feedService struct {
@@ -31,19 +32,19 @@ func NewFeedService(
 	}
 }
 
-func (s *feedService) GetFeed(userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error) {
-	feed, err := s.feedRepo.FindFeed(userID, page, feedPageSize)
+func (s *feedService) GetFeed(ctx context.Context, userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error) {
+	feed, err := s.feedRepo.FindFeed(ctx, userID, page, feedPageSize)
 	if err != nil {
-		slog.Error("failed to fetch feed", "user_id", userID, "error", err)
+		slog.ErrorContext(ctx, "failed to fetch feed", "user_id", userID, "error", err)
 		return nil, err
 	}
 	return feed, nil
 }
 
-func (s *feedService) GetExploreFeed(userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error) {
-	feed, err := s.feedRepo.FindExploreFeed(userID, page, feedPageSize)
+func (s *feedService) GetExploreFeed(ctx context.Context, userID string, page dto.PageQuery) ([]*dto.GetFeedResponse, error) {
+	feed, err := s.feedRepo.FindExploreFeed(ctx, userID, page, feedPageSize)
 	if err != nil {
-		slog.Error("failed to fetch explore feed", "user_id", userID, "error", err)
+		slog.ErrorContext(ctx, "failed to fetch explore feed", "user_id", userID, "error", err)
 		return nil, err
 	}
 	return feed, nil

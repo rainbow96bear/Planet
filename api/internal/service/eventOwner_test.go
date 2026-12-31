@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"planet/internal/errcode"
 	"testing"
 	"time"
 
@@ -21,23 +22,23 @@ func TestChangeOthersEvent(t *testing.T) {
 		id, user string
 		want     error
 	}{
-		"공개된 남의 일정":    {f.publicEvent(t, "owner"), "other", ErrNotEventOwner},
-		"볼 수 없는 남의 일정": {private.ID, "other", ErrEventNotFound}, // 있다는 사실도 알리지 않는다
-		"없는 일정":        {"00000000-0000-4000-8000-000000000000", "owner", ErrEventNotFound},
-		"형식이 틀린 ID":    {"abc", "owner", ErrEventNotFound},
+		"공개된 남의 일정":    {f.publicEvent(t, "owner"), "other", errcode.NotEventOwner},
+		"볼 수 없는 남의 일정": {private.ID, "other", errcode.EventNotFound}, // 있다는 사실도 알리지 않는다
+		"없는 일정":        {"00000000-0000-4000-8000-000000000000", "owner", errcode.EventNotFound},
+		"형식이 틀린 ID":    {"abc", "owner", errcode.EventNotFound},
 	} {
 		user := f.ids[c.user]
-		if err := svc.DeleteEvent(&dto.DeleteEventRequest{ID: c.id, UserID: user}); !errors.Is(err, c.want) {
+		if err := svc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: c.id, UserID: user}); !errors.Is(err, c.want) {
 			t.Errorf("%s 삭제 err = %v, want %v", name, err, c.want)
 		}
-		if _, err := svc.UpdateEvent(&dto.UpdateEventRequest{ID: c.id, UserID: user, Title: "x"}); !errors.Is(err, c.want) {
+		if _, err := svc.UpdateEvent(t.Context(), &dto.UpdateEventRequest{ID: c.id, UserID: user, Title: "x"}); !errors.Is(err, c.want) {
 			t.Errorf("%s 수정 err = %v, want %v", name, err, c.want)
 		}
-		if err := svc.SetCompletion(&dto.SetCompletionRequest{ID: c.id, UserID: user, IsCompleted: &done}); !errors.Is(err, c.want) {
+		if err := svc.SetCompletion(t.Context(), &dto.SetCompletionRequest{ID: c.id, UserID: user, IsCompleted: &done}); !errors.Is(err, c.want) {
 			t.Errorf("%s 완료 err = %v, want %v", name, err, c.want)
 		}
 	}
-	if err := svc.DeleteEvent(&dto.DeleteEventRequest{ID: private.ID, UserID: f.ids["owner"]}); err != nil {
+	if err := svc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: private.ID, UserID: f.ids["owner"]}); err != nil {
 		t.Errorf("내 일정 삭제 err = %v", err)
 	}
 }

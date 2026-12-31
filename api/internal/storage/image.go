@@ -2,18 +2,13 @@ package storage
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"net/http"
+	"planet/internal/errcode"
 )
 
 // MaxProfileImageSize는 프로필 이미지 한 장의 최대 크기다.
 const MaxProfileImageSize = 5 << 20 // 5MB
-
-var (
-	ErrImageTooLarge        = errors.New("이미지 크기는 5MB 이하여야 합니다")
-	ErrUnsupportedImageType = errors.New("지원하지 않는 이미지 형식입니다")
-)
 
 var imageExtensions = map[string]string{
 	"image/jpeg": ".jpg",
@@ -39,12 +34,12 @@ func ReadImage(r io.Reader) (*Image, error) {
 		return nil, err
 	}
 	if len(data) > MaxProfileImageSize {
-		return nil, ErrImageTooLarge
+		return nil, errcode.ImageTooLarge
 	}
 	contentType := http.DetectContentType(data)
 	ext, ok := imageExtensions[contentType]
 	if !ok {
-		return nil, ErrUnsupportedImageType
+		return nil, errcode.ImageType
 	}
 	return &Image{Data: data, ContentType: contentType, Ext: ext}, nil
 }

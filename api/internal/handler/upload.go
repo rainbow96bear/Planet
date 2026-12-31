@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/storage"
 
@@ -20,10 +21,10 @@ func parseProfileForm(c *gin.Context) bool {
 	if _, err := c.MultipartForm(); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			pkg.Fail(c, http.StatusRequestEntityTooLarge, storage.ErrImageTooLarge.Error())
+			pkg.Fail(c, errcode.ImageTooLarge)
 			return false
 		}
-		pkg.Fail(c, http.StatusBadRequest, "잘못된 요청 형식입니다")
+		pkg.Fail(c, errcode.BadRequest)
 		return false
 	}
 	return true
@@ -37,31 +38,24 @@ func readProfileImage(c *gin.Context, enabled bool) (*storage.Image, bool) {
 		return nil, true
 	}
 	if !enabled {
-		pkg.Fail(c, http.StatusForbidden, "지금은 사진을 올릴 수 없습니다")
+		pkg.Fail(c, errcode.ImageUploadOff)
 		return nil, false
 	}
 	if err != nil {
-		pkg.Fail(c, http.StatusBadRequest, "이미지 파일을 읽을 수 없습니다")
+		pkg.Fail(c, errcode.ImageUnreadable)
 		return nil, false
 	}
 
 	file, err := fileHeader.Open()
 	if err != nil {
-		pkg.Fail(c, http.StatusBadRequest, "이미지 파일을 읽을 수 없습니다")
+		pkg.Fail(c, errcode.ImageUnreadable)
 		return nil, false
 	}
 	defer file.Close()
 
 	image, err := storage.ReadImage(file)
-	switch {
-	case errors.Is(err, storage.ErrImageTooLarge):
-		pkg.Fail(c, http.StatusRequestEntityTooLarge, err.Error())
-		return nil, false
-	case errors.Is(err, storage.ErrUnsupportedImageType):
-		pkg.Fail(c, http.StatusBadRequest, err.Error())
-		return nil, false
-	case err != nil:
-		pkg.Fail(c, http.StatusBadRequest, "이미지 파일을 읽을 수 없습니다")
+	if err != nil {
+		pkg.FailErr(c, err, errcode.ImageUnreadable)
 		return nil, false
 	}
 	return image, true

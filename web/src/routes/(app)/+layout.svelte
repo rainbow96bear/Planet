@@ -46,7 +46,7 @@
 			if (!document.hidden) refreshUnread();
 		};
 		check();
-		const timer = setInterval(check, 30_000);
+		const timer = setInterval(check, 60_000);
 		document.addEventListener('visibilitychange', check);
 		return () => {
 			clearInterval(timer);

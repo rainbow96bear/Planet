@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/repository"
 	"planet/internal/testdb"
@@ -59,7 +60,7 @@ func TestOccurrences(t *testing.T) {
 	if got, err := occurrences(start, &dto.EventRepeat{Freq: "daily", Until: "2027-12-30"}); err != nil || len(got) != 366 {
 		t.Errorf("one year = %d, %v", len(got), err)
 	}
-	for until, want := range map[string]error{"2027-12-31": ErrRepeatTooLong, "2026-12-29": ErrRepeatEmpty} {
+	for until, want := range map[string]error{"2027-12-31": errcode.RepeatTooLong, "2026-12-29": errcode.RepeatEmpty} {
 		if _, err := occurrences(start, &dto.EventRepeat{Freq: "daily", Until: until}); !errors.Is(err, want) {
 			t.Errorf("until %s: err = %v", until, err)
 		}
@@ -78,7 +79,7 @@ func TestRepeatingEvents(t *testing.T) {
 	ten, sixty := 10, 60
 	create := func(owner *model.User, title string) *dto.CreateEventResponse {
 		t.Helper()
-		e, err := svc.CreateEvent(&dto.CreateEventRequest{
+		e, err := svc.CreateEvent(t.Context(), &dto.CreateEventRequest{
 			UserID: owner.ID, Title: title, StartAt: start, EndAt: start.Add(time.Hour), RemindBefore: &ten,
 			Repeat: &dto.EventRepeat{Freq: "daily", Until: start.AddDate(0, 0, 4).Format(time.DateOnly)},
 		})
@@ -115,7 +116,7 @@ func TestRepeatingEvents(t *testing.T) {
 		t.Helper()
 		req := &dto.UpdateEventRequest{ID: e.ID, UserID: me.ID, Title: e.Title, StartAt: e.StartAt, EndAt: e.EndAt, Visibility: e.Visibility, RemindBefore: e.RemindBefore, Scope: scope}
 		change(req)
-		res, err := svc.UpdateEvent(req)
+		res, err := svc.UpdateEvent(t.Context(), req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +155,7 @@ func TestRepeatingEvents(t *testing.T) {
 		}
 	}
 	remove := func(userID string, e *model.Event, scope dto.EventScope) error {
-		return svc.DeleteEvent(&dto.DeleteEventRequest{ID: e.ID, UserID: userID, Scope: scope})
+		return svc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: e.ID, UserID: userID, Scope: scope})
 	}
 	if remove(other.ID, all[0], dto.EventScopeFollowing) == nil {
 		t.Error("deleted another user's series")
@@ -177,11 +178,11 @@ func TestRepeatingEvents(t *testing.T) {
 	}
 
 	// 반복하지 않는 일정에 범위를 보내도 그 일정만 바뀐다.
-	single, err := svc.CreateEvent(&dto.CreateEventRequest{UserID: me.ID, Title: "single", StartAt: start, EndAt: start.Add(time.Hour)})
+	single, err := svc.CreateEvent(t.Context(), &dto.CreateEventRequest{UserID: me.ID, Title: "single", StartAt: start, EndAt: start.Add(time.Hour)})
 	if err != nil || single.SeriesID != nil {
 		t.Fatalf("%+v, %v", single, err)
 	}
-	if err := svc.DeleteEvent(&dto.DeleteEventRequest{ID: single.ID, UserID: me.ID, Scope: dto.EventScopeFollowing}); err != nil {
+	if err := svc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: single.ID, UserID: me.ID, Scope: dto.EventScopeFollowing}); err != nil {
 		t.Fatal(err)
 	}
 	expect("after single delete", series, "1 07:00-08:30 run 60")

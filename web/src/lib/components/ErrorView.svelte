@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ErrorNumber from './ErrorNumber.svelte';
 	import { isReturnable, loginPath } from '$lib/utils/login';
 
 	const notFound = $derived(page.status === 404);
@@ -22,6 +23,7 @@
 				? '주소가 바뀌었거나 삭제된 페이지입니다.'
 				: page.error?.message}
 		</p>
+		<ErrorNumber of={page.error?.ref} />
 		{#if notFound && !page.data.user && isReturnable(page.url.pathname)}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()로 만든 경로 -->
 			<a class="btn primary" href={loginPath(page.url.pathname)}>로그인</a>

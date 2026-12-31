@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -34,13 +34,9 @@ func (h *reactionHandler) AddReaction(c *gin.Context) {
 	req.EventID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
-	reaction, err := h.reactionSvc.AddReaction(&req)
-	if errors.Is(err, service.ErrEventNotFound) {
-		pkg.Fail(c, 404, err.Error())
-		return
-	}
+	reaction, err := h.reactionSvc.AddReaction(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.ReactionFailed)
 		return
 	}
 
@@ -57,8 +53,8 @@ func (h *reactionHandler) RemoveReaction(c *gin.Context) {
 	req.EventID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
-	if err := h.reactionSvc.RemoveReaction(&req); err != nil {
-		pkg.FailInternal(c, err)
+	if err := h.reactionSvc.RemoveReaction(c.Request.Context(), &req); err != nil {
+		pkg.FailErr(c, err, errcode.ReactionRemoveFailed)
 		return
 	}
 

@@ -1,7 +1,9 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"planet/internal/errcode"
 	"slices"
 	"sync"
 	"testing"
@@ -81,13 +83,13 @@ func TestBlock(t *testing.T) {
 				t.Errorf("%s: %s가 %s를 볼 수 있음 = %v, want %v", where, viewer, owner, got, want)
 			}
 		}
-		month, err := events.GetEventsByMonth(ids[owner], 2027, 1, ids[viewer])
+		month, err := events.GetEventsByMonth(t.Context(), ids[owner], 2027, 1, ids[viewer])
 		report("calendar", len(month) == 1, err)
-		_, err = events.GetVisibleEvent(eventIDs[owner], ids[viewer])
+		_, err = events.GetVisibleEvent(t.Context(), eventIDs[owner], ids[viewer])
 		report("event", err == nil, nil)
-		explore, err := feeds.FindExploreFeed(ids[viewer], dto.PageQuery{}, 50)
+		explore, err := feeds.FindExploreFeed(t.Context(), ids[viewer], dto.PageQuery{}, 50)
 		report("explore", slices.ContainsFunc(explore, func(r *dto.GetFeedResponse) bool { return r.ActorID == ids[owner] }), err)
-		found, err := users.SearchByKeyword(owner, ids[viewer])
+		found, err := users.SearchByKeyword(t.Context(), owner, ids[viewer])
 		report("search", len(found) == 1, err)
 	}
 	all := func(want bool) {
@@ -100,16 +102,16 @@ func TestBlock(t *testing.T) {
 	}
 
 	all(true)
-	if err := f.blocks.Block(ids["a"], ids["a"]); !errors.Is(err, ErrSelfBlock) {
+	if err := f.blocks.Block(t.Context(), ids["a"], ids["a"]); !errors.Is(err, errcode.SelfBlock) {
 		t.Errorf("self block err = %v", err)
 	}
 	for _, id := range []string{"not-a-uuid", "00000000-0000-4000-8000-000000000000"} {
-		if err := f.blocks.Block(ids["a"], id); !errors.Is(err, ErrUserNotFound) {
+		if err := f.blocks.Block(t.Context(), ids["a"], id); !errors.Is(err, errcode.UserNotFound) {
 			t.Errorf("Block(%q) err = %v", id, err)
 		}
 	}
 	for range 2 { // 두 번 눌러도 결과가 같다
-		if err := f.blocks.Block(ids["a"], ids["b"]); err != nil {
+		if err := f.blocks.Block(t.Context(), ids["a"], ids["b"]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -122,34 +124,34 @@ func TestBlock(t *testing.T) {
 		t.Errorf("orbits, notifications = %d, %d, want 1, 1 (c → a만 남아야 한다)", orbits, notis)
 	}
 
-	profile, err := userSvc.GetProfile(&dto.GetProfileRequest{Username: "b", RequesterUserId: ids["a"]})
+	profile, err := userSvc.GetProfile(t.Context(), &dto.GetProfileRequest{Username: "b", RequesterUserId: ids["a"]})
 	if err != nil || !profile.IsBlocked {
 		t.Errorf("차단한 사람의 프로필 = %+v, %v", profile, err)
 	}
-	if _, err := userSvc.GetProfile(&dto.GetProfileRequest{Username: "a", RequesterUserId: ids["b"]}); !errors.Is(err, ErrUserNotFound) {
+	if _, err := userSvc.GetProfile(t.Context(), &dto.GetProfileRequest{Username: "a", RequesterUserId: ids["b"]}); !errors.Is(err, errcode.UserNotFound) {
 		t.Errorf("나를 차단한 사람의 프로필 err = %v", err)
 	}
-	if _, err := f.orbits.Enter(&dto.OrbitRequest{OrbiterID: ids["a"], OrbitedID: ids["b"]}); !errors.Is(err, ErrUserBlocked) {
+	if _, err := f.orbits.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: ids["a"], OrbitedID: ids["b"]}); !errors.Is(err, errcode.UserBlocked) {
 		t.Errorf("차단한 사람을 Orbit err = %v", err)
 	}
-	if _, err := f.orbits.Enter(&dto.OrbitRequest{OrbiterID: ids["b"], OrbitedID: ids["a"]}); !errors.Is(err, ErrUserNotFound) {
+	if _, err := f.orbits.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: ids["b"], OrbitedID: ids["a"]}); !errors.Is(err, errcode.UserNotFound) {
 		t.Errorf("나를 차단한 사람을 Orbit err = %v", err)
 	}
 
-	blocked, err := f.blocks.GetBlocked(ids["a"])
+	blocked, err := f.blocks.GetBlocked(t.Context(), ids["a"])
 	if err != nil || len(blocked) != 1 || blocked[0].Username != "b" {
 		t.Errorf("blocked = %+v, %v", blocked, err)
 	}
-	if list, err := f.blocks.GetBlocked(ids["b"]); err != nil || len(list) != 0 {
+	if list, err := f.blocks.GetBlocked(t.Context(), ids["b"]); err != nil || len(list) != 0 {
 		t.Errorf("차단당한 사람에게 보이는 목록 = %+v, %v", list, err)
 	}
 
 	// 상대는 내 차단을 풀 수 없다.
-	if err := f.blocks.Unblock(ids["b"], ids["a"]); err != nil {
+	if err := f.blocks.Unblock(t.Context(), ids["b"], ids["a"]); err != nil {
 		t.Fatal(err)
 	}
 	all(false)
-	if err := f.blocks.Unblock(ids["a"], ids["b"]); err != nil {
+	if err := f.blocks.Unblock(t.Context(), ids["a"], ids["b"]); err != nil {
 		t.Fatal(err)
 	}
 	all(true)
@@ -161,13 +163,13 @@ func TestBlockRace(t *testing.T) {
 	for range 20 {
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			if err := f.blocks.Block(f.ids["a"], f.ids["b"]); err != nil {
+			if err := f.blocks.Block(t.Context(), f.ids["a"], f.ids["b"]); err != nil {
 				t.Error(err)
 			}
 		})
 		wg.Go(func() {
-			_, err := f.orbits.Enter(&dto.OrbitRequest{OrbiterID: f.ids["b"], OrbitedID: f.ids["a"]})
-			if err != nil && !errors.Is(err, ErrUserNotFound) {
+			_, err := f.orbits.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: f.ids["b"], OrbitedID: f.ids["a"]})
+			if err != nil && !errors.Is(err, errcode.UserNotFound) {
 				t.Error(err)
 			}
 		})
@@ -177,7 +179,7 @@ func TestBlockRace(t *testing.T) {
 		if orbits != 0 {
 			t.Fatal("차단했는데 Orbit이 남았다")
 		}
-		if err := f.blocks.Unblock(f.ids["a"], f.ids["b"]); err != nil {
+		if err := f.blocks.Unblock(t.Context(), f.ids["a"], f.ids["b"]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -192,9 +194,9 @@ func TestOrbitLists(t *testing.T) {
 	orbit("me", "waiting", model.OrbitStatusPending)
 	orbit("fan", "me", model.OrbitStatusAccepted)
 
-	check := func(name string, find func(*dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error), status model.OrbitStatus, want ...string) {
+	check := func(name string, find func(context.Context, *dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error), status model.OrbitStatus, want ...string) {
 		t.Helper()
-		list, err := find(&dto.GetOrbitUsersRequest{UserID: f.ids["me"], Status: status})
+		list, err := find(t.Context(), &dto.GetOrbitUsersRequest{UserID: f.ids["me"], Status: status})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,7 +224,7 @@ func TestReport(t *testing.T) {
 
 	send := func(kind model.ReportTargetType, id string, want error) {
 		t.Helper()
-		err := svc.Create(&dto.CreateReportRequest{ReporterID: ids["reporter"], TargetType: kind, TargetID: id, Reason: "spam", Detail: " 광고 "})
+		err := svc.Create(t.Context(), &dto.CreateReportRequest{ReporterID: ids["reporter"], TargetType: kind, TargetID: id, Reason: "spam", Detail: " 광고 "})
 		if !errors.Is(err, want) {
 			t.Fatalf("report %s err = %v, want %v", kind, err, want)
 		}
@@ -239,9 +241,9 @@ func TestReport(t *testing.T) {
 	send(model.ReportTargetEvent, eventID, nil)
 	send(model.ReportTargetEvent, eventID, nil) // 같은 신고는 하나만 남는다
 	send(model.ReportTargetUser, ids["target"], nil)
-	send(model.ReportTargetEvent, hidden.ID, ErrEventNotFound)
-	send(model.ReportTargetUser, ids["reporter"], ErrSelfReport)
-	if err := f.blocks.Block(ids["blocker"], ids["reporter"]); err != nil {
+	send(model.ReportTargetEvent, hidden.ID, errcode.EventNotFound)
+	send(model.ReportTargetUser, ids["reporter"], errcode.SelfReport)
+	if err := f.blocks.Block(t.Context(), ids["blocker"], ids["reporter"]); err != nil {
 		t.Fatal(err)
 	}
 	send(model.ReportTargetUser, ids["blocker"], nil) // 나를 차단한 사람도 신고할 수 있다
@@ -269,5 +271,5 @@ func TestReport(t *testing.T) {
 	for range dailyReportLimit - 4 {
 		f.create(t, &model.Report{ReporterID: ids["reporter"], TargetType: model.ReportTargetUser, TargetID: f.publicEvent(t, "target"), TargetUserID: ids["target"], Reason: "spam"})
 	}
-	send(model.ReportTargetUser, ids["target"], ErrTooManyReports)
+	send(model.ReportTargetUser, ids["target"], errcode.TooManyReports)
 }

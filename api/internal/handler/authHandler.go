@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 	"strings"
@@ -44,15 +45,15 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
-		pkg.Fail(c, 400, "아이디는 4~20자여야 합니다")
+		pkg.Fail(c, errcode.UsernameLength)
 		return
 	}
 	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
-		pkg.Fail(c, 400, "닉네임은 2~20자여야 합니다")
+		pkg.Fail(c, errcode.NicknameLength)
 		return
 	}
 	if len(req.Password) < 8 || len(req.Password) > 72 {
-		pkg.Fail(c, 400, "password는 8~72자여야 합니다")
+		pkg.Fail(c, errcode.PasswordLength)
 		return
 	}
 
@@ -63,9 +64,9 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 	}
 	req.ProfileImage = image
 
-	user, err := h.authSvc.CreateUser(&req)
+	user, err := h.authSvc.CreateUser(c.Request.Context(), &req)
 	if err != nil {
-		failSignup(c, err)
+		pkg.FailErr(c, err, errcode.SignupFailed)
 		return
 	}
 
@@ -85,11 +86,11 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
-		pkg.Fail(c, 400, "아이디는 4~20자여야 합니다")
+		pkg.Fail(c, errcode.UsernameLength)
 		return
 	}
 	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
-		pkg.Fail(c, 400, "닉네임은 2~20자여야 합니다")
+		pkg.Fail(c, errcode.NicknameLength)
 		return
 	}
 
@@ -102,24 +103,13 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 	req.ProfileImage = image
 
-	tokens, err := h.authSvc.CreateOAuthUser(&req)
+	tokens, err := h.authSvc.CreateOAuthUser(c.Request.Context(), &req)
 	if err != nil {
-		failSignup(c, err)
+		pkg.FailErr(c, err, errcode.SignupFailed)
 		return
 	}
 
 	pkg.Success(c, 201, tokens)
-}
-
-func failSignup(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, service.ErrInvalidTempToken):
-		pkg.Fail(c, 401, err.Error())
-	case errors.Is(err, service.ErrNameTaken):
-		pkg.Fail(c, 409, err.Error())
-	default:
-		pkg.Fail(c, 500, "가입하지 못했습니다")
-	}
 }
 
 func (h *authHandler) CheckUsername(c *gin.Context) {
@@ -129,9 +119,9 @@ func (h *authHandler) CheckUsername(c *gin.Context) {
 		return
 	}
 
-	res, err := h.authSvc.IsUsernameAvailable(&req)
+	res, err := h.authSvc.IsUsernameAvailable(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.UsernameCheckFailed)
 		return
 	}
 
@@ -145,7 +135,7 @@ func (h *authHandler) Login(c *gin.Context) {
 		return
 	}
 
-	res, err := h.authSvc.Login(&req)
+	res, err := h.authSvc.Login(c.Request.Context(), &req)
 	if err != nil {
 		failLogin(c, err)
 		return
@@ -170,35 +160,26 @@ func (h *authHandler) OauthLogin(c *gin.Context) {
 
 func failLogin(c *gin.Context, err error) {
 	var disabled *service.AccountDisabledError
-	switch {
-	case errors.As(err, &disabled):
-		c.JSON(403, gin.H{"error": gin.H{"message": err.Error(), "reason": disabled.Reason}})
-	case errors.Is(err, service.ErrTooManyAttempts):
-		pkg.Fail(c, 429, err.Error())
-	case errors.Is(err, service.ErrBadCredentials):
-		pkg.Fail(c, 401, err.Error())
-	default:
-		pkg.Fail(c, 401, "로그인하지 못했습니다")
+	if errors.As(err, &disabled) {
+		pkg.FailWith(c, errcode.AccountDisabled, gin.H{"reason": disabled.Reason})
+		return
 	}
+	pkg.FailErr(c, err, errcode.LoginFailed)
 }
 
 func (h *authHandler) Refresh(c *gin.Context) {
-	res, err := h.authSvc.Refresh(bearerToken(c))
-	if errors.Is(err, service.ErrInvalidSession) {
-		pkg.Fail(c, 401, err.Error())
-		return
-	}
+	res, err := h.authSvc.Refresh(c.Request.Context(), bearerToken(c))
 	if err != nil {
 		// 401을 주면 웹이 로그아웃으로 처리하므로 일시적인 장애와 구분한다.
-		pkg.Fail(c, 500, "로그인 상태를 확인하지 못했습니다")
+		pkg.FailErr(c, err, errcode.RefreshFailed)
 		return
 	}
 	pkg.Success(c, 200, res)
 }
 
 func (h *authHandler) Logout(c *gin.Context) {
-	if err := h.authSvc.Logout(bearerToken(c)); err != nil {
-		pkg.Fail(c, 500, "로그아웃하지 못했습니다")
+	if err := h.authSvc.Logout(c.Request.Context(), bearerToken(c)); err != nil {
+		pkg.FailErr(c, err, errcode.LogoutFailed)
 		return
 	}
 	c.Status(204)

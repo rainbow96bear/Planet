@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"planet/internal/model"
 	"strings"
@@ -10,21 +11,21 @@ import (
 )
 
 type UserRepository interface {
-	CreateUser(tx *gorm.DB, u *model.User) error
-	IsUsernameExists(username string) (bool, error)
-	FindByUsername(username string) (model.User, error)
-	FindByProviderInfo(provider, providerID string) (*model.User, error)
-	FindByUserId(userid string) (model.User, error)
-	UpdateProfile(tx *gorm.DB, u *model.User) error
-	UpdateOrbitApproval(tx *gorm.DB, userID string, enabled bool) error
-	UpdateProfileImage(tx *gorm.DB, userID string, avatarURL string) error
+	CreateUser(ctx context.Context, tx *gorm.DB, u *model.User) error
+	IsUsernameExists(ctx context.Context, username string) (bool, error)
+	FindByUsername(ctx context.Context, username string) (model.User, error)
+	FindByProviderInfo(ctx context.Context, provider, providerID string) (*model.User, error)
+	FindByUserId(ctx context.Context, userid string) (model.User, error)
+	UpdateProfile(ctx context.Context, tx *gorm.DB, u *model.User) error
+	UpdateOrbitApproval(ctx context.Context, tx *gorm.DB, userID string, enabled bool) error
+	UpdateProfileImage(ctx context.Context, tx *gorm.DB, userID string, avatarURL string) error
 	// UpdatePushSettings는 받은 컬럼만 바꾼다. 예: {"push_orbit": false}
-	UpdatePushSettings(userID string, columns map[string]any) error
+	UpdatePushSettings(ctx context.Context, userID string, columns map[string]any) error
 	// SearchByKeyword는 정지된 사람과 viewerID와 차단 관계인 사람을 빼고 찾는다. 비로그인이면 빈 문자열이다.
-	SearchByKeyword(q, viewerID string) ([]*model.User, error)
-	UpdateLastLogin(userID string, loginAt time.Time) error
+	SearchByKeyword(ctx context.Context, q, viewerID string) ([]*model.User, error)
+	UpdateLastLogin(ctx context.Context, userID string, loginAt time.Time) error
 	// DeleteAccount는 사용자와 그 사람이 남긴 모든 데이터를 지운다. 되돌릴 수 없다.
-	DeleteAccount(tx *gorm.DB, userID string) error
+	DeleteAccount(ctx context.Context, tx *gorm.DB, userID string) error
 }
 
 type userRepository struct {
@@ -35,56 +36,56 @@ func NewUserRepository(db *gorm.DB) UserRepository {
 	return &userRepository{db: db}
 }
 
-func (r *userRepository) getDB(tx *gorm.DB) *gorm.DB {
+func (r *userRepository) getDB(ctx context.Context, tx *gorm.DB) *gorm.DB {
 	if tx != nil {
 		return tx
 	}
-	return r.db
+	return r.db.WithContext(ctx)
 }
 
-func (r *userRepository) CreateUser(tx *gorm.DB, u *model.User) error {
-	return r.getDB(tx).Create(u).Error
+func (r *userRepository) CreateUser(ctx context.Context, tx *gorm.DB, u *model.User) error {
+	return r.getDB(ctx, tx).Create(u).Error
 }
 
-func (r *userRepository) IsUsernameExists(username string) (bool, error) {
+func (r *userRepository) IsUsernameExists(ctx context.Context, username string) (bool, error) {
 	var count int64
-	err := r.db.Model(&model.User{}).Where("username = ?", username).Count(&count).Error
+	err := r.db.WithContext(ctx).Model(&model.User{}).Where("username = ?", username).Count(&count).Error
 	return count > 0, err
 }
 
-func (r *userRepository) FindByUsername(username string) (model.User, error) {
+func (r *userRepository) FindByUsername(ctx context.Context, username string) (model.User, error) {
 	var user model.User
-	if err := r.db.Where("username = ?", username).First(&user).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("username = ?", username).First(&user).Error; err != nil {
 		return model.User{}, err
 	}
 	return user, nil
 }
 
-func (r *userRepository) FindByProviderInfo(provider, providerID string) (*model.User, error) {
+func (r *userRepository) FindByProviderInfo(ctx context.Context, provider, providerID string) (*model.User, error) {
 	var user model.User
-	if err := r.db.Where("provider = ? AND provider_id = ?", provider, providerID).First(&user).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("provider = ? AND provider_id = ?", provider, providerID).First(&user).Error; err != nil {
 		return nil, err
 	}
 	return &user, nil
 }
 
-func (r *userRepository) FindByUserId(userid string) (model.User, error) {
+func (r *userRepository) FindByUserId(ctx context.Context, userid string) (model.User, error) {
 	var user model.User
-	if err := r.db.Where("id = ?", userid).First(&user).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", userid).First(&user).Error; err != nil {
 		return model.User{}, err
 	}
 	return user, nil
 }
 
-func (r *userRepository) UpdateProfile(tx *gorm.DB, u *model.User) error {
-	return r.getDB(tx).Model(u).Updates(model.User{
+func (r *userRepository) UpdateProfile(ctx context.Context, tx *gorm.DB, u *model.User) error {
+	return r.getDB(ctx, tx).Model(u).Updates(model.User{
 		Nickname: u.Nickname,
 	}).Error
 }
 
 // UpdateOrbitApproval은 단일 컬럼 Update를 사용한다 (구조체 Updates는 false를 무시한다).
-func (r *userRepository) UpdateOrbitApproval(tx *gorm.DB, userID string, enabled bool) error {
-	return r.getDB(tx).Model(&model.User{}).
+func (r *userRepository) UpdateOrbitApproval(ctx context.Context, tx *gorm.DB, userID string, enabled bool) error {
+	return r.getDB(ctx, tx).Model(&model.User{}).
 		Where("id = ?", userID).
 		Update("orbit_approval", enabled).
 		Error
@@ -93,26 +94,26 @@ func (r *userRepository) UpdateOrbitApproval(tx *gorm.DB, userID string, enabled
 // UpdateProfileImage는 map을 사용해 명시적으로 필드를 지정한다.
 // 구조체 기반 Updates는 zero value(빈 문자열 등)를 무시하므로,
 // 프로필 이미지 삭제(빈 문자열로 되돌리기) 시 반드시 map 또는 Select를 써야 한다.
-func (r *userRepository) UpdateProfileImage(tx *gorm.DB, userID string, profileImageURL string) error {
-	return r.getDB(tx).Model(&model.User{}).
+func (r *userRepository) UpdateProfileImage(ctx context.Context, tx *gorm.DB, userID string, profileImageURL string) error {
+	return r.getDB(ctx, tx).Model(&model.User{}).
 		Where("id = ?", userID).
 		Update("profile_image", profileImageURL).
 		Error
 }
 
-func (r *userRepository) UpdatePushSettings(userID string, columns map[string]any) error {
-	return r.db.Model(&model.User{}).Where("id = ?", userID).Updates(columns).Error
+func (r *userRepository) UpdatePushSettings(ctx context.Context, userID string, columns map[string]any) error {
+	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Updates(columns).Error
 }
 
-func (r *userRepository) UpdateLastLogin(userID string, loginAt time.Time) error {
-	return r.db.
+func (r *userRepository) UpdateLastLogin(ctx context.Context, userID string, loginAt time.Time) error {
+	return r.db.WithContext(ctx).
 		Model(&model.User{}).
 		Where("id = ?", userID).
 		Update("last_login_at", loginAt).
 		Error
 }
 
-func (r *userRepository) DeleteAccount(tx *gorm.DB, userID string) error {
+func (r *userRepository) DeleteAccount(ctx context.Context, tx *gorm.DB, userID string) error {
 	// 사용자 행을 먼저 잠가, 지우는 동안 새 일정이 추가되지 않게 한다.
 	// 새 테이블이 사용자나 일정을 참조하면 여기에도 추가해야 한다.
 	const userEvents = "SELECT id FROM events WHERE user_id = @id"
@@ -129,17 +130,17 @@ func (r *userRepository) DeleteAccount(tx *gorm.DB, userID string) error {
 		"DELETE FROM events WHERE user_id = @id",
 		"DELETE FROM users WHERE id = @id",
 	} {
-		if err := r.getDB(tx).Exec(query, sql.Named("id", userID)).Error; err != nil {
+		if err := r.getDB(ctx, tx).Exec(query, sql.Named("id", userID)).Error; err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *userRepository) SearchByKeyword(q, viewerID string) ([]*model.User, error) {
+func (r *userRepository) SearchByKeyword(ctx context.Context, q, viewerID string) ([]*model.User, error) {
 	var users []*model.User
 	keyword := "%" + escapeLikeWildcards(q) + "%"
-	if err := r.db.
+	if err := r.db.WithContext(ctx).
 		Where("username LIKE ? OR nickname LIKE ?", keyword, keyword).
 		Where("user_status = ?", model.UserStatusActive).
 		Where(notBlocked("users.id"), sql.Named("viewer", nullableID(viewerID))).

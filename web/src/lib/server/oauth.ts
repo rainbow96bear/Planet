@@ -6,8 +6,11 @@ import {
 } from '$env/static/private';
 import { redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { callApi } from './api';
+import type { ErrorRef } from '$lib/utils/errorRef';
 import { rememberDisabledReason } from './disabled';
+import { refOf } from './fail';
 import { setSessionCookies } from './fetchWithRefresh';
+import { logError } from './log';
 import { takeNext } from './loginNext';
 
 export type Provider = 'kakao' | 'naver';
@@ -49,8 +52,12 @@ export function authorizeUrl(cookies: Cookies, provider: Provider): string {
 	return `${url}?${params}`;
 }
 
+// 로그인 화면에 오류 번호를 전한다.
+const failedLoginPath = (ref?: ErrorRef) =>
+	'/login?error=oauth' + (ref ? `&code=${ref.code}&id=${ref.requestId}` : '');
+
 export async function handleOAuthCallback(
-	{ url, fetch, cookies }: Pick<RequestEvent, 'url' | 'fetch' | 'cookies'>,
+	{ url, fetch, cookies, locals }: Pick<RequestEvent, 'url' | 'fetch' | 'cookies' | 'locals'>,
 	provider: Provider
 ): Promise<never> {
 	const code = url.searchParams.get('code');
@@ -60,7 +67,17 @@ export async function handleOAuthCallback(
 
 	// 동의 화면에서 취소하고 돌아온 경우
 	if (url.searchParams.get('error') === 'access_denied') redirect(302, '/login');
-	if (!code) redirect(302, '/login?error=oauth');
+	if (!code) {
+		// 앱 설정이 틀렸을 때 제공자가 이유를 적어 돌려보낸다.
+		const reason = url.searchParams.get('error_description') ?? url.searchParams.get('error');
+		const ref = { code: 'AUTH-206', requestId: locals.requestId };
+		logError(ref.requestId, 'oauth provider error', {
+			code: ref.code,
+			provider,
+			error: reason?.slice(0, 200)
+		});
+		redirect(302, failedLoginPath(ref));
+	}
 	// 이 브라우저에서 시작하지 않은 요청. 홈 화면 앱에서 시작했는데 다른 브라우저로 돌아온 경우도 있다.
 	if (!state || !savedState || state !== savedState) redirect(302, '/login?error=state');
 
@@ -69,12 +86,12 @@ export async function handleOAuthCallback(
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ provider, code, state })
-	}).catch(() => null);
-	if (res?.status === 403) {
+	});
+	if (res.status === 403) {
 		await rememberDisabledReason(cookies, res);
 		redirect(302, '/login?error=disabled');
 	}
-	if (!res?.ok) redirect(302, '/login?error=oauth');
+	if (!res.ok) redirect(302, failedLoginPath(await refOf(res)));
 	const data = await res.json();
 
 	// 신규 사용자 → 첫 프로필 설정으로

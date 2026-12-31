@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"planet/internal/errcode"
 	"testing"
 	"time"
 
@@ -51,10 +52,10 @@ func TestDeleteAccount(t *testing.T) {
 	connect("friend", "leaver")
 	connect("friend", "other")
 
-	if err := svc.DeleteAccount(ids["leaver"], "friend"); !errors.Is(err, ErrConfirmMismatch) {
+	if err := svc.DeleteAccount(t.Context(), ids["leaver"], "friend"); !errors.Is(err, errcode.ConfirmMismatch) {
 		t.Fatalf("mismatch err = %v", err)
 	}
-	if err := svc.DeleteAccount(ids["leaver"], "leaver"); err != nil {
+	if err := svc.DeleteAccount(t.Context(), ids["leaver"], "leaver"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,7 +73,7 @@ func TestDeleteAccount(t *testing.T) {
 		}
 	}
 
-	if _, err := svc.GetMe(ids["leaver"]); !errors.Is(err, ErrUserNotFound) {
+	if _, err := svc.GetMe(t.Context(), ids["leaver"]); !errors.Is(err, errcode.UserNotFound) {
 		t.Errorf("GetMe err = %v", err)
 	}
 	// 같은 아이디로 다시 가입할 수 있다.

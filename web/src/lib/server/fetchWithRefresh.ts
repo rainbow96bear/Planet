@@ -1,7 +1,11 @@
 import type { Cookies } from '@sveltejs/kit';
 import { callApi } from './api';
 
-async function refreshSession(cookies: Cookies, fetchFn: typeof fetch): Promise<string | null> {
+// 새 access token을 돌려준다. 로그인하지 않았으면 null, 확인하지 못했으면 실패한 응답이다.
+async function refreshSession(
+	cookies: Cookies,
+	fetchFn: typeof fetch
+): Promise<string | null | Response> {
 	const refreshToken = cookies.get('refresh_token');
 	if (!refreshToken) return null;
 
@@ -14,8 +18,8 @@ async function refreshSession(cookies: Cookies, fetchFn: typeof fetch): Promise<
 		clearSessionCookies(cookies);
 		return null;
 	}
-	// 일시적인 장애로 로그인이 풀리면 안 되므로 쿠키를 남기고 오류로 알린다.
-	if (!res.ok) throw new Error(`session refresh failed: ${res.status}`);
+	// 일시적인 장애로 로그인이 풀리면 안 되므로 쿠키를 남긴다.
+	if (!res.ok) return res;
 
 	const data = await res.json();
 	setSessionCookies(cookies, data);
@@ -61,9 +65,11 @@ export async function fetchWithRefresh(
 	// access_token 쿠키가 만료돼 사라졌으면 먼저 갱신한다. 그대로 호출하면
 	// 로그인이 선택인 API가 비로그인으로 응답해, 볼 수 있는 일정이 빠진다.
 	const token = cookies.get('access_token') ?? (await refreshSession(cookies, fetchFn));
+	if (token instanceof Response) return token;
 	const res = await call(token);
 	if (res.status !== 401 || !token) return res;
 
 	const renewed = await refreshSession(cookies, fetchFn);
+	if (renewed instanceof Response) return renewed;
 	return renewed ? call(renewed) : res;
 }
