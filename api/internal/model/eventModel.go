@@ -8,7 +8,7 @@ import (
 
 type Event struct {
 	BaseModel
-	UserID      string     `gorm:"type:uuid;not null;index"`
+	UserID      string     `gorm:"type:uuid;not null;index;uniqueIndex:idx_events_copy"`
 	User        User       `gorm:"foreignKey:UserID"`
 	Title       string     `gorm:"not null;size:255"`
 	Description string     `gorm:"size:1000"`
@@ -19,6 +19,8 @@ type Event struct {
 	// 함께 등록한 반복 일정이 공유하는 ID. 반복하지 않으면 nil이다.
 	// 반복할 날마다 행을 따로 만들어 완료, 반응, 알림이 하루 단위로 동작한다.
 	SeriesID *string `gorm:"type:uuid;index"`
+	// 다른 사람의 일정을 내 일정에 추가했을 때 원래 일정의 ID. 같은 일정은 한 번만 추가할 수 있다.
+	CopiedFromID *string `gorm:"type:uuid;uniqueIndex:idx_events_copy,where:copied_from_id IS NOT NULL AND deleted_at IS NULL"`
 	// 시작 몇 분 전에 알릴지. 음수면 시작한 뒤다(종일 일정의 당일 오전 9시 = -540). nil이면 알리지 않는다.
 	RemindBefore *int
 	// 앞으로 알릴 시각. 알렸거나 알릴 것이 없으면 nil이다.

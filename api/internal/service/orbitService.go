@@ -86,7 +86,7 @@ func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, e
 		return nil, err
 	}
 	if created {
-		s.pusher.PushFrom(req.OrbitedID, req.OrbiterID, notification)
+		s.pusher.PushFrom(req.OrbitedID, req.OrbiterID, notification, "")
 	}
 	return &dto.OrbitStatusResponse{OrbitStatus: status}, nil
 }
@@ -112,7 +112,7 @@ func (s *orbitService) Accept(req *dto.OrbitRequest) error {
 		}
 		return err
 	}
-	s.pusher.PushFrom(req.OrbiterID, req.OrbitedID, model.NotificationTypeOrbitAccepted)
+	s.pusher.PushFrom(req.OrbiterID, req.OrbitedID, model.NotificationTypeOrbitAccepted, "")
 	return nil
 }
 

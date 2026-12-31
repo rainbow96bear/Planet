@@ -14,6 +14,10 @@ import (
 
 type EventService interface {
 	CreateEvent(*dto.CreateEventRequest) (*dto.CreateEventResponse, error)
+	// GetEvent는 viewerID가 볼 수 있는 일정의 상세를 준다. 볼 수 없으면 ErrEventNotFound다.
+	GetEvent(eventID, viewerID string) (*dto.EventDetailResponse, error)
+	// CopyEvent는 다른 사람의 일정을 '나만 보기'로 내 일정에 추가한다. 이미 추가했으면 그대로 성공한다.
+	CopyEvent(*dto.CopyEventRequest) error
 	DeleteEvent(*dto.DeleteEventRequest) error
 	GetEventsByMonth(*dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error)
 	GetOrbitEventsByMonth(req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error)
@@ -69,6 +73,7 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		events[i] = &model.Event{
 			UserID:       req.UserID,
 			SeriesID:     seriesID,
+			CopiedFromID: req.CopiedFromID,
 			Title:        req.Title,
 			Description:  req.Description,
 			StartAt:      start,
@@ -82,6 +87,9 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := s.eventRepo.CreateEvents(tx, events); err != nil {
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return err // 이미 추가한 일정. CopyEvent가 처리한다
+			}
 			slog.Error("failed to create event", "user_id", req.UserID, "error", err)
 			return err
 		}
@@ -115,6 +123,90 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		RemindBefore: event.RemindBefore,
 		SeriesID:     event.SeriesID,
 	}, nil
+}
+
+var ErrCopyOwnEvent = errors.New("내 일정은 추가할 수 없습니다")
+
+func (s *eventService) visibleEvent(eventID, viewerID string) (*model.Event, error) {
+	// 주소에 적힌 값이라 uuid가 아닐 수 있다. 그대로 조회하면 DB 오류가 된다.
+	if uuid.Validate(eventID) != nil {
+		return nil, ErrEventNotFound
+	}
+	event, err := s.eventRepo.GetVisibleEvent(eventID, viewerID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrEventNotFound
+	}
+	if err != nil {
+		slog.Error("failed to fetch event", "event_id", eventID, "error", err)
+		return nil, err
+	}
+	return event, nil
+}
+
+func (s *eventService) GetEvent(eventID, viewerID string) (*dto.EventDetailResponse, error) {
+	event, err := s.visibleEvent(eventID, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	reactions, err := s.reactionRepo.Summarize(eventID, viewerID)
+	if err != nil {
+		slog.Error("failed to summarize reactions", "event_id", eventID, "error", err)
+		return nil, err
+	}
+
+	res := &dto.EventDetailResponse{
+		GetEventsByMonthResponse: dto.GetEventsByMonthResponse{
+			ID:          event.ID,
+			Title:       event.Title,
+			Description: event.Description,
+			StartAt:     event.StartAt,
+			EndAt:       event.EndAt,
+			IsCompleted: event.IsCompleted,
+			Visibility:  event.Visibility,
+		},
+		OwnerUsername:     event.User.Username,
+		OwnerNickname:     event.User.Nickname,
+		OwnerProfileImage: event.User.ProfileImage,
+		IsOwner:           event.UserID == viewerID,
+		LikeCount:         reactions.LikeCount,
+		CheerCount:        reactions.CheerCount,
+		IsLiked:           reactions.IsLiked,
+		IsCheered:         reactions.IsCheered,
+	}
+	switch {
+	case res.IsOwner:
+		res.RemindBefore, res.SeriesID = event.RemindBefore, event.SeriesID
+	case viewerID != "":
+		if res.IsCopied, err = s.eventRepo.HasCopy(viewerID, eventID); err != nil {
+			slog.Error("failed to check copied event", "event_id", eventID, "user_id", viewerID, "error", err)
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (s *eventService) CopyEvent(req *dto.CopyEventRequest) error {
+	event, err := s.visibleEvent(req.ID, req.UserID)
+	if err != nil {
+		return err
+	}
+	if event.UserID == req.UserID {
+		return ErrCopyOwnEvent
+	}
+	_, err = s.CreateEvent(&dto.CreateEventRequest{
+		UserID:       req.UserID,
+		Title:        event.Title,
+		Description:  event.Description,
+		StartAt:      event.StartAt,
+		EndAt:        event.EndAt,
+		Visibility:   model.VisibilityPrivate,
+		RemindBefore: req.RemindBefore,
+		CopiedFromID: &event.ID,
+	})
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return nil
+	}
+	return err
 }
 
 // targets는 고치거나 지울 일정을 찾는다. 반복 일정이 아니면 범위와 관계없이 그 일정 하나다.

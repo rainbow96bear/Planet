@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
 	import { formatDay, isSameDay } from '$lib/utils/date';
 	import { formatTimeRange } from '$lib/utils/schedule';
@@ -72,7 +73,9 @@
 									{@render eventText(event)}
 								</button>
 							{:else}
-								<div class="main static">{@render eventText(event)}</div>
+								<a class="main other" href={resolve('/(app)/events/[id]', { id: event.id })}>
+									{@render eventText(event)}
+								</a>
 							{/if}
 						</li>
 					{/each}
@@ -175,7 +178,7 @@
 		border: none;
 		text-align: left;
 	}
-	.main.static {
+	.main.other {
 		padding-left: var(--space-md);
 	}
 	.main.orbit {
@@ -185,7 +188,7 @@
 		gap: var(--space-sm);
 		padding-left: var(--space-sm);
 	}
-	.main:not(.static):hover {
+	.main:hover {
 		background: var(--surface-hover);
 	}
 	.text {

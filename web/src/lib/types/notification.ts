@@ -13,6 +13,8 @@ export interface Notification {
 	actor_username: string;
 	actor_nickname: string;
 	actor_profile_image: string;
+	// 일정에 대한 알림에만 있다.
+	event_id?: string;
 	// event_reminder에만 있다.
 	event_title?: string;
 	event_start_at?: string;

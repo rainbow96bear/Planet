@@ -15,6 +15,20 @@ export interface CalendarEvent {
 	series_id: string | null;
 }
 
+// 일정 상세 페이지. 완료 여부, 반복, 알림은 본인일 때만 의미가 있다.
+export interface EventDetail extends CalendarEvent {
+	owner_username: string;
+	owner_nickname: string;
+	owner_profile_image: string;
+	is_owner: boolean;
+	like_count: number;
+	cheer_count: number;
+	is_liked: boolean;
+	is_cheered: boolean;
+	// 내 일정에 이미 추가했는지
+	is_copied: boolean;
+}
+
 // 등록과 수정에 보내는 값
 export interface EventBody {
 	title: string;

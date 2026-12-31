@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import { createEvent, updateEvent } from '$lib/api/event';
@@ -14,6 +15,7 @@
 	} from '$lib/utils/reminder';
 	import { isAllDay, toScheduleRange } from '$lib/utils/schedule';
 	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
+	import Icon from './Icon.svelte';
 	import Modal from './Modal.svelte';
 
 	let {
@@ -103,6 +105,9 @@
 	function toggleDay(day: number) {
 		pickedDays = weekdays.includes(day) ? weekdays.filter((d) => d !== day) : [...weekdays, day];
 	}
+
+	const detailPath = original ? resolve('/(app)/events/[id]', { id: original.id }) : '';
+	const onDetail = page.url.pathname === detailPath;
 
 	const isSeries = !!original?.series_id;
 	let scope = $state<EventScope>('this');
@@ -342,6 +347,12 @@
 				{original ? '저장' : '추가'}
 			</button>
 		</div>
+		{#if original && !onDetail}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()로 만든 경로 -->
+			<a class="btn ghost block" href={detailPath}
+				><Icon name="share" size={18} />상세 보기 · 공유</a
+			>
+		{/if}
 	</form>
 </Modal>
 

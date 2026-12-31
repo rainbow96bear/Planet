@@ -105,7 +105,7 @@ func (s *reactionService) AddReaction(req *dto.AddReactionRequest) (*dto.AddReac
 		return nil, err
 	}
 	if event.UserID != req.UserID {
-		s.pusher.PushFrom(event.UserID, req.UserID, model.NotificationTypeReaction)
+		s.pusher.PushFrom(event.UserID, req.UserID, model.NotificationTypeReaction, event.ID)
 	}
 	return response, nil
 }

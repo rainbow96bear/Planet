@@ -105,7 +105,9 @@
 						? `${resolve('/')}?date=${toDateInput(new Date(n.event_start_at))}`
 						: n.type === 'orbit_requested'
 							? resolve('/orbiters')
-							: resolve('/(app)/@[username]', { username: n.actor_username })}
+							: n.event_id
+								? resolve('/(app)/events/[id]', { id: n.event_id })
+								: resolve('/(app)/@[username]', { username: n.actor_username })}
 					onclick={onNavigate}
 				>
 					{#if n.type === 'event_reminder' && n.event_start_at && n.event_end_at}

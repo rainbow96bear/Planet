@@ -1,3 +1,5 @@
+import { WEEKDAYS } from './date';
+
 // CalendarEvent/OrbitEvent의 시작·종료 시각을 "하루 중 분(minute)" 단위로 계산하는 공용 유틸.
 // 여러 화면에서 같은 기준으로 시간을 다루도록 한곳에 모아 둔다.
 
@@ -62,4 +64,15 @@ export function isAllDay(startIso: string, endIso: string): boolean {
 // 예: 종일, 09:00–10:30
 export function formatTimeRange(startIso: string, endIso: string): string {
 	return isAllDay(startIso, endIso) ? '종일' : `${clock(startIso)}–${clock(endIso)}`;
+}
+
+// 예: 2027년 1월 4일 월요일 09:00–10:00
+// 서버(UTC)에서 먼저 그리는 화면과 링크 미리보기에 쓰므로 실행 환경과 관계없이 한국 시간으로 표시한다.
+export function formatEventInKst(startIso: string, endIso: string): string {
+	const shift = (iso: string) => new Date(new Date(iso).getTime() + KST_OFFSET_MS);
+	const start = shift(startIso);
+	const time = (d: Date) => d.toISOString().slice(11, 16);
+	const [from, to] = [time(start), time(shift(endIso))];
+	const day = `${start.getUTCFullYear()}년 ${start.getUTCMonth() + 1}월 ${start.getUTCDate()}일 ${WEEKDAYS[start.getUTCDay()]}요일`;
+	return `${day} ${from === '00:00' && to === '23:59' ? '종일' : `${from}–${to}`}`;
 }

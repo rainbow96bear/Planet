@@ -34,6 +34,7 @@ type CreateEventRequest struct {
 	Visibility   model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
 	RemindBefore *int             `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
 	Repeat       *EventRepeat     `json:"repeat"`
+	CopiedFromID *string          `json:"-"`
 }
 
 type CreateEventResponse struct {
@@ -99,6 +100,30 @@ type GetEventsByMonthResponse struct {
 	// 본인에게만 알려 준다.
 	RemindBefore *int    `json:"remind_before"`
 	SeriesID     *string `json:"series_id"`
+}
+
+// EventDetailResponse는 일정 상세 페이지에 필요한 모든 값이다.
+type EventDetailResponse struct {
+	GetEventsByMonthResponse
+
+	OwnerUsername     string `json:"owner_username"`
+	OwnerNickname     string `json:"owner_nickname"`
+	OwnerProfileImage string `json:"owner_profile_image"`
+	IsOwner           bool   `json:"is_owner"`
+
+	LikeCount  int64 `json:"like_count"`
+	CheerCount int64 `json:"cheer_count"`
+	IsLiked    bool  `json:"is_liked"`
+	IsCheered  bool  `json:"is_cheered"`
+
+	// 내 일정에 이미 추가했는지
+	IsCopied bool `json:"is_copied"`
+}
+
+type CopyEventRequest struct {
+	ID           string `json:"-"`
+	UserID       string `json:"-"`
+	RemindBefore *int   `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
 }
 
 type SetCompletionRequest struct {

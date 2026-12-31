@@ -12,6 +12,9 @@ type GetNotificationsResponse struct {
 	IsRead            bool      `json:"is_read"`
 	CreatedAt         time.Time `json:"created_at"`
 
+	// 일정에 대한 알림(반응, 일정 알림)에만 있다.
+	EventID string `json:"event_id,omitempty"`
+
 	// 일정 알림(event_reminder)에만 있다.
 	EventTitle   string     `json:"event_title,omitempty"`
 	EventStartAt *time.Time `json:"event_start_at,omitempty"`

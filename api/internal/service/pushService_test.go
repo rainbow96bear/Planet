@@ -18,7 +18,7 @@ import (
 
 type fakePusher struct{ reminders []string }
 
-func (*fakePusher) PushFrom(string, string, model.NotificationType) {}
+func (*fakePusher) PushFrom(string, string, model.NotificationType, string) {}
 func (p *fakePusher) PushReminder(e *model.Event, _ time.Time) {
 	p.reminders = append(p.reminders, e.Title)
 }
@@ -78,9 +78,9 @@ func TestPushDelivery(t *testing.T) {
 			t.Errorf("sent %q, want %q", got, want)
 		}
 	}
-	react := func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeReaction) }
+	react := func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeReaction, "event-id") }
 
-	expect(push(react), "phone: friend | 내 일정에 반응했습니다 | /notifications")
+	expect(push(react), "phone: friend | 내 일정에 반응했습니다 | /events/event-id")
 	if left, _ := subs.FindByUserID(me.ID); len(left) != 1 {
 		t.Errorf("gone subscription was kept: %d", len(left))
 	}
@@ -95,11 +95,11 @@ func TestPushDelivery(t *testing.T) {
 			t.Errorf("settings = %+v, %v", got, err)
 		}
 		react(s)
-		s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitRequested)
+		s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitRequested, "")
 	}), "phone: friend | Orbit을 요청했습니다 | /orbiters")
 
 	db.Model(me).Update("user_status", model.UserStatusSuspended)
-	expect(push(func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitEntered) }))
+	expect(push(func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitEntered, "") }))
 
 	// 푸시를 설정하지 않은 서버에서도, 끝난 뒤에 불러도 문제가 없어야 한다.
 	disabled := NewPushService(subs, users, nil)

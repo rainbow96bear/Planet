@@ -34,6 +34,9 @@ func RegisterRoutes(
 			}
 		}
 
+		// 공개 일정은 링크를 받은 비로그인 사용자도 볼 수 있다.
+		v1.GET("/events/:event_id", middleware.OptionalAuthMiddleware(), eventHandler.GetEvent)
+
 		events := v1.Group("/events")
 		events.Use(middleware.AuthMiddleware())
 		{
@@ -42,6 +45,7 @@ func RegisterRoutes(
 			events.DELETE("/:event_id", eventHandler.DeleteEvent)
 			events.PUT("/:event_id/completion", eventHandler.SetCompletion)
 
+			events.POST("/:event_id/copy", eventHandler.CopyEvent)
 			events.POST("/:event_id/reactions", reactionHandler.AddReaction)
 			events.DELETE("/:event_id/reactions", reactionHandler.RemoveReaction)
 		}
