@@ -4,7 +4,7 @@ package testdb
 import (
 	"fmt"
 	"os"
-	"planet/internal/model"
+	"planet/internal/database"
 	"testing"
 	"time"
 
@@ -40,7 +40,7 @@ func New(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
 
 	db := open(dsn + " search_path=" + schema)
-	if err := db.AutoMigrate(&model.User{}, &model.Event{}, &model.Orbit{}, &model.Feed{}, &model.Notification{}, &model.Reaction{}, &model.Session{}, &model.PushSubscription{}, &model.Block{}, &model.Report{}); err != nil {
+	if err := database.Migrate(db); err != nil {
 		t.Fatal(err)
 	}
 	return db

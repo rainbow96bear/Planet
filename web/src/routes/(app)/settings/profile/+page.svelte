@@ -9,6 +9,7 @@
 	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import InstallCard from '$lib/components/InstallCard.svelte';
+	import LegalLinks from '$lib/components/LegalLinks.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import { validateNickname } from '$lib/utils/validation';
 	import type { PageData } from './$types';
@@ -88,17 +89,19 @@
 		<div class="photo">
 			<Avatar name={user.nickname} src={user.profile_image} size={72} />
 			<div class="photo-actions">
-				<label class={['btn', { off: busy !== null }]}>
-					{#if busy === 'image'}<span class="spinner"></span>{/if}
-					사진 변경
-					<input
-						class="sr-only"
-						type="file"
-						accept="image/jpeg,image/png,image/webp,image/gif"
-						onchange={handleImage}
-						disabled={busy !== null}
-					/>
-				</label>
+				{#if data.canUploadImage}
+					<label class={['btn', { off: busy !== null }]}>
+						{#if busy === 'image'}<span class="spinner"></span>{/if}
+						사진 변경
+						<input
+							class="sr-only"
+							type="file"
+							accept="image/jpeg,image/png,image/webp,image/gif"
+							onchange={handleImage}
+							disabled={busy !== null}
+						/>
+					</label>
+				{/if}
 				{#if user.profile_image}
 					<button
 						type="button"
@@ -164,6 +167,7 @@
 			>계정 삭제</button
 		>
 	</div>
+	<LegalLinks />
 </AccountPage>
 
 {#if deleting}

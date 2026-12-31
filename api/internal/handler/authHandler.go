@@ -22,11 +22,12 @@ type AuthHandler interface {
 }
 
 type authHandler struct {
-	authSvc service.AuthService
+	authSvc     service.AuthService
+	imageUpload bool
 }
 
-func NewAuthHandler(authSvc service.AuthService) AuthHandler {
-	return &authHandler{authSvc: authSvc}
+func NewAuthHandler(authSvc service.AuthService, imageUpload bool) AuthHandler {
+	return &authHandler{authSvc: authSvc, imageUpload: imageUpload}
 }
 
 func (h *authHandler) CreateUser(c *gin.Context) {
@@ -56,7 +57,7 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 	}
 
 	// 이미지는 선택 사항이다. 첨부했다면 형식과 크기 검사를 통과해야 한다.
-	image, ok := readProfileImage(c)
+	image, ok := readProfileImage(c, h.imageUpload)
 	if !ok {
 		return
 	}
@@ -95,7 +96,7 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	req.TempToken = bearerToken(c)
 
 	// 이미지는 선택 사항이다. 첨부했다면 형식과 크기 검사를 통과해야 한다.
-	image, ok := readProfileImage(c)
+	image, ok := readProfileImage(c, h.imageUpload)
 	if !ok {
 		return
 	}

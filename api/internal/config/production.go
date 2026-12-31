@@ -37,5 +37,7 @@ func (c *Config) validateProduction() error {
 	}
 
 	check(!c.App.PasswordLogin, "PASSWORD_LOGIN must not be enabled in production")
+	// 배포 서버의 디스크는 다시 켜질 때 비워지고, 저장한 주소도 localhost라 사진이 보이지 않는다.
+	check(!c.App.ProfileImageUpload, "PROFILE_IMAGE_UPLOAD needs external image storage, which is not supported yet")
 	return errors.Join(errs...)
 }

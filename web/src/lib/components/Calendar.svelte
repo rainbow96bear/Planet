@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { reasonOr } from '$lib/api/client';
 	import {
 		deleteEvent,
 		getEventsByMonth,
@@ -171,9 +172,9 @@
 		apply(next);
 		try {
 			await setEventCompletion(event.id, next);
-		} catch {
+		} catch (e) {
 			apply(!next);
-			actionError = '완료 상태를 바꾸지 못했습니다. 다시 시도해 주세요.';
+			actionError = reasonOr(e, '완료 상태를 바꾸지 못했습니다. 다시 시도해 주세요.');
 		}
 	}
 

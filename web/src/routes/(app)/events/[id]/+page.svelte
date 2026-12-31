@@ -86,7 +86,7 @@
 		<div class="alert hidden" role="status">
 			<p><b>운영자가 숨긴 일정입니다.</b> 나에게만 보이고, 지워지지는 않습니다.</p>
 			{#if event.hidden_reason}<p>이유: {event.hidden_reason}</p>{/if}
-			<ContactLine email={data.supportEmail} subject="Planet 숨긴 일정 문의 ({event.id})" />
+			<ContactLine email={data.operator.email} subject="Planet 숨긴 일정 문의 ({event.id})" />
 		</div>
 	{/if}
 

@@ -1,0 +1,36 @@
+package database
+
+import (
+	"planet/internal/model"
+
+	"gorm.io/gorm"
+)
+
+// 다른 용도의 잠금과 겹치지 않게 정한 임의의 값
+const migrationLock = 7_304_001
+
+// Migrate는 테이블을 지금 코드에 맞춘다. 모두 성공하거나 아무것도 바뀌지 않는다.
+// 일부 테이블만 만들어진 채 서버가 켜지면 몇몇 기능만 조용히 고장 나므로, 실패하면 서버를 켜지 않아야 한다.
+func Migrate(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		// 서버 여러 대가 함께 켜져도 한 대씩 처리한다. 트랜잭션이 끝나면 저절로 풀린다.
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", migrationLock).Error; err != nil {
+			return err
+		}
+		if err := renameTasksToEvents(tx); err != nil {
+			return err
+		}
+		return tx.AutoMigrate(
+			&model.User{},
+			&model.Event{},
+			&model.Orbit{},
+			&model.Feed{},
+			&model.Notification{},
+			&model.Reaction{},
+			&model.Session{},
+			&model.PushSubscription{},
+			&model.Block{},
+			&model.Report{},
+		)
+	})
+}

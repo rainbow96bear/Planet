@@ -6,6 +6,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import LegalLinks from '$lib/components/LegalLinks.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import { push } from '$lib/state/push.svelte';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
@@ -104,6 +105,8 @@
 	{@render children()}
 </main>
 
+{#if !user}<footer><LegalLinks /></footer>{/if}
+
 <Toast />
 
 {#if user}
@@ -125,6 +128,9 @@
 {/if}
 
 <style>
+	footer {
+		padding: var(--space-xl) var(--space-md);
+	}
 	.skip {
 		position: absolute;
 		top: -60px;

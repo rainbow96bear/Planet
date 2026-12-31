@@ -8,6 +8,10 @@ export class ApiError extends Error {
 	}
 }
 
+// 다시 시도해도 소용없는 오류(이미 지운 일정, 권한 없음)는 서버가 준 이유를, 그 밖에는 fallback을 보여준다.
+export const reasonOr = (e: unknown, fallback: string): string =>
+	e instanceof ApiError && (e.status === 403 || e.status === 404) ? `${e.message}.` : fallback;
+
 type Options = { method?: string; json?: unknown; form?: FormData };
 
 export async function request<T = void>(path: string, options: Options = {}): Promise<T> {

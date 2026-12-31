@@ -20,12 +20,11 @@ type UserHandler interface {
 
 type userHandler struct {
 	userSvc service.UserService
+	imageUpload bool
 }
 
-func NewUserHandler(userSvc service.UserService) UserHandler {
-	return &userHandler{
-		userSvc: userSvc,
-	}
+func NewUserHandler(userSvc service.UserService, imageUpload bool) UserHandler {
+	return &userHandler{userSvc: userSvc, imageUpload: imageUpload}
 }
 
 func (h *userHandler) GetProfile(c *gin.Context) {
@@ -117,7 +116,7 @@ func (h *userHandler) UploadProfileImage(c *gin.Context) {
 	if !parseProfileForm(c) {
 		return
 	}
-	image, ok := readProfileImage(c)
+	image, ok := readProfileImage(c, h.imageUpload)
 	if !ok {
 		return
 	}
