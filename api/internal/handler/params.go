@@ -2,17 +2,17 @@ package handler
 
 import (
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
-	"planet/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 // 주소에 ID가 들어가는 자리와, 그런 ID가 없을 때의 오류
-var idParams = map[string]error{
-	"event_id": service.ErrEventNotFound,
-	"userid":   service.ErrUserNotFound,
+var idParams = map[string]errcode.Code{
+	"event_id": errcode.EventNotFound,
+	"userid":   errcode.UserNotFound,
 }
 
 // requireValidIDs는 형식이 틀린 ID를 없는 것으로 처리한다.
@@ -20,7 +20,7 @@ var idParams = map[string]error{
 func requireValidIDs(c *gin.Context) {
 	for _, param := range c.Params {
 		if notFound, ok := idParams[param.Key]; ok && uuid.Validate(param.Value) != nil {
-			pkg.Fail(c, 404, notFound.Error())
+			pkg.Fail(c, notFound)
 			c.Abort()
 			return
 		}

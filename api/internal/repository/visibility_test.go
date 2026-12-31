@@ -80,7 +80,7 @@ func TestVisibility(t *testing.T) {
 		t.Run(tt.viewer, func(t *testing.T) {
 			viewer := ids[tt.viewer]
 
-			month, err := events.GetEventsByMonth(ids["owner"], 2027, 1, viewer)
+			month, err := events.GetEventsByMonth(t.Context(), ids["owner"], 2027, 1, viewer)
 			var titles []string
 			for _, event := range month {
 				titles = append(titles, event.Title)
@@ -88,7 +88,7 @@ func TestVisibility(t *testing.T) {
 			check(t, "profile", titles, err, tt.profile)
 
 			for title, id := range eventIDs {
-				_, err := events.GetVisibleEvent(id, viewer)
+				_, err := events.GetVisibleEvent(t.Context(), id, viewer)
 				if visible := slices.Contains(tt.profile, title); visible != (err == nil) {
 					t.Errorf("GetVisibleEvent(%s) err = %v, want visible = %v", title, err, visible)
 				} else if !visible && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -96,29 +96,29 @@ func TestVisibility(t *testing.T) {
 				}
 			}
 
-			explore, err := feeds.FindExploreFeed(viewer, dto.PageQuery{}, 20)
+			explore, err := feeds.FindExploreFeed(t.Context(), viewer, dto.PageQuery{}, 20)
 			check(t, "explore", feedTitles(explore), err, public)
 
 			if viewer == "" {
 				return // 아래 두 조회는 로그인해야 호출할 수 있다
 			}
-			events, err := events.GetOrbitEventsByMonth(viewer, 2027, 1)
+			events, err := events.GetOrbitEventsByMonth(t.Context(), viewer, 2027, 1)
 			titles = nil
 			for _, s := range events {
 				titles = append(titles, s.Title)
 			}
 			check(t, "orbit calendar", titles, err, tt.orbit)
 
-			feed, err := feeds.FindFeed(viewer, dto.PageQuery{}, 20)
+			feed, err := feeds.FindFeed(t.Context(), viewer, dto.PageQuery{}, 20)
 			check(t, "feed", feedTitles(feed), err, tt.orbit)
 		})
 	}
 
 	t.Run("내보내면 바로 숨겨진다", func(t *testing.T) {
-		if err := NewOrbitRepository(db).Delete(nil, ids["orbiter"], ids["owner"]); err != nil {
+		if err := NewOrbitRepository(db).Delete(t.Context(), nil, ids["orbiter"], ids["owner"]); err != nil {
 			t.Fatal(err)
 		}
-		month, err := events.GetEventsByMonth(ids["owner"], 2027, 1, ids["orbiter"])
+		month, err := events.GetEventsByMonth(t.Context(), ids["owner"], 2027, 1, ids["orbiter"])
 		var titles []string
 		for _, event := range month {
 			titles = append(titles, event.Title)
@@ -129,7 +129,7 @@ func TestVisibility(t *testing.T) {
 	t.Run("공개 범위를 지정하지 않으면 나만 보기", func(t *testing.T) {
 		event := &model.Event{UserID: ids["owner"], Title: "default", StartAt: start, EndAt: start}
 		create(event)
-		saved, err := events.GetEventByID(event.ID)
+		saved, err := events.GetEventByID(t.Context(), event.ID)
 		if err != nil || saved.Visibility != model.VisibilityPrivate {
 			t.Fatalf("visibility = %q, err = %v", saved.Visibility, err)
 		}

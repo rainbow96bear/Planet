@@ -334,4 +334,5 @@ cd web && npm run check && npm run lint && npm test
 
 ## 문서
 
+- [오류 번호로 문제 찾기](./docs/ERRORS.md)
 - [로깅 가이드](./docs/LOGGING.md)

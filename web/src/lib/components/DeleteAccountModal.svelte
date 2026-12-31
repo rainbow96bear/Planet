@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { errorText } from '$lib/api/client';
 	import { logout } from '$lib/api/auth';
 	import { deleteAccount } from '$lib/api/user';
 	import Modal from './Modal.svelte';
@@ -25,7 +26,7 @@
 			await logout(); // 남은 쿠키를 지운다
 			await goto(resolve('/'), { invalidateAll: true });
 		} catch (e) {
-			error = e instanceof Error ? e.message : '계정을 삭제하지 못했습니다.';
+			error = errorText(e, '계정을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = false;
 		}
 	}

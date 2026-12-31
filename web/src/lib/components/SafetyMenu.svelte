@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorText } from '$lib/api/client';
 	import { blockUser, type ReportTarget } from '$lib/api/safety';
 	import { toast } from '$lib/state/toast.svelte';
 	import Icon from './Icon.svelte';
@@ -45,7 +46,7 @@
 			await onBlocked();
 			toast.show(`${user.nickname}님을 차단했습니다.`);
 		} catch (e) {
-			alert(e instanceof Error ? e.message : '차단하지 못했습니다.');
+			alert(errorText(e, '차단하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
 		} finally {
 			busy = false;
 		}

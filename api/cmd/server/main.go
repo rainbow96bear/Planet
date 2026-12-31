@@ -10,6 +10,7 @@ import (
 	"planet/internal/config"
 	"planet/internal/database"
 	"planet/internal/handler"
+	"planet/internal/middleware"
 	"planet/internal/oauth"
 	"planet/internal/pkg"
 	"planet/internal/pkg/logger"
@@ -17,7 +18,6 @@ import (
 	"planet/internal/service"
 	"planet/internal/storage"
 	"planet/internal/webpush"
-	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -111,22 +111,15 @@ func main() {
 	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload)
 	safetyHandler := handler.NewSafetyHandler(blockSvc, reportSvc)
 
-	// gin.Default()의 텍스트 포맷 Logger 미들웨어 대신 slog 기반 요청 로거를 사용해서
-	// 서버 전체 로그 포맷을 일관되게 유지한다 (Cloud Run 등에서 로그 수집 시 유리).
-	//
-	// 미들웨어 순서 주의: slogRequestLogger가 바깥쪽, slogRecovery가 안쪽이어야 한다.
-	// gin.Recovery()는 쓰지 않는다 — panic이 나면 slogRequestLogger의 c.Next() 이후
-	// 코드(status/latency 계산, 로그 출력)가 실행되지 않고 건너뛰어져서, JSON 로그에
-	// 500 에러가 전혀 남지 않는 문제가 있었다. slogRecovery가 panic을 흡수해서
-	// 정상적으로 500을 반환해야 바깥쪽 로거가 그 status를 로깅할 수 있다.
+	// gin.Default()의 로거와 복구는 형식이 달라 쓰지 않는다.
+	// LogRequests가 바깥에 있어야 panic으로 끝난 요청도 기록된다.
 	r := gin.New()
 	// 요청이 보낸 X-Forwarded-For를 그대로 믿으면 로그의 IP를 속일 수 있다.
 	if err := r.SetTrustedProxies(nil); err != nil {
 		slog.Error("failed to set trusted proxies", "error", err)
 		os.Exit(1)
 	}
-	r.Use(slogRequestLogger())
-	r.Use(slogRecovery())
+	r.Use(middleware.LogRequests, middleware.Recover)
 	r.Use(limitBody)
 
 	// 로컬 스토리지에 저장된 파일 서빙 (프로덕션 스토리지로 교체되면 이 라인은 제거)
@@ -201,65 +194,4 @@ const maxBodySize = 8 << 20
 func limitBody(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodySize)
 	c.Next()
-}
-
-// slogRequestLogger는 각 HTTP 요청을 slog로 구조화해서 남긴다.
-// 4xx/5xx 응답은 Warn/Error로, 그 외에는 Info로 구분한다.
-// user_id(인증 미들웨어가 설정한 경우)와 핸들러 에러(c.Errors)가 있으면 함께 로깅한다.
-func slogRequestLogger() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-		path := c.Request.URL.Path
-
-		c.Next()
-
-		status := c.Writer.Status()
-		if path == handler.HealthPath && status < 400 {
-			return // 몇 초마다 오는 확인 요청이 로그를 채우지 않게 한다
-		}
-		attrs := []any{
-			"method", c.Request.Method,
-			"path", path,
-			"status", status,
-			"latency_ms", time.Since(start).Milliseconds(),
-			"client_ip", c.ClientIP(),
-		}
-
-		if uid, exists := c.Get("userID"); exists {
-			attrs = append(attrs, "user_id", uid)
-		}
-
-		if len(c.Errors) > 0 {
-			attrs = append(attrs, "error", c.Errors.String())
-		}
-
-		switch {
-		case status >= 500:
-			slog.Error("http request", attrs...)
-		case status >= 400:
-			slog.Warn("http request", attrs...)
-		default:
-			slog.Info("http request", attrs...)
-		}
-	}
-}
-
-// slogRecovery는 gin.Recovery()를 대체한다. panic을 잡아 slog로 스택트레이스와 함께
-// 남기고 500을 반환한다. slogRequestLogger보다 안쪽에 등록해야, panic이 나도
-// 바깥쪽 로거의 status/latency 로깅이 정상적으로 실행된다.
-func slogRecovery() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		defer func() {
-			if rec := recover(); rec != nil {
-				slog.Error("panic recovered",
-					"method", c.Request.Method,
-					"path", c.Request.URL.Path,
-					"error", fmt.Sprint(rec),
-					"stack", string(debug.Stack()),
-				)
-				c.AbortWithStatus(http.StatusInternalServerError)
-			}
-		}()
-		c.Next()
-	}
 }

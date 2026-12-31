@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorText } from '$lib/api/client';
 	import { blockUser, sendReport, type ReportReason, type ReportTarget } from '$lib/api/safety';
 	import Modal from './Modal.svelte';
 
@@ -50,7 +51,7 @@
 			if (block) await blockUser(user.id);
 			onDone(block);
 		} catch (e) {
-			error = e instanceof Error ? e.message : '신고를 보내지 못했습니다.';
+			error = errorText(e, '신고를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = false;
 		}
 	}

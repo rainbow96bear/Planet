@@ -1,4 +1,4 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
 
@@ -24,10 +24,7 @@ const handler: RequestHandler = async ({ params, url, request, cookies, fetch })
 		{ method: request.method, headers, body: hasBody ? await request.arrayBuffer() : undefined },
 		cookies,
 		fetch
-	).catch(() => null);
-	if (!res) {
-		return json({ error: { message: '서버에 연결하지 못했습니다.' } }, { status: 503 });
-	}
+	);
 
 	const noBody = res.status === 204;
 	return new Response(noBody ? null : res.body, {

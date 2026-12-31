@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ContactLine from '$lib/components/ContactLine.svelte';
+	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
 	import LegalLinks from '$lib/components/LegalLinks.svelte';
 	import LoginButtons from '$lib/components/LoginButtons.svelte';
 	import type { PageData } from './$types';
@@ -26,7 +27,12 @@
 			다시 열어 주세요.
 		</p>
 	{:else if data.error}
-		<p class="alert" role="alert">로그인하지 못했습니다. 다시 시도해 주세요.</p>
+		<div class="alert" role="alert">
+			<div>
+				<p>로그인하지 못했습니다. 다시 시도해 주세요.</p>
+				<ErrorNumber of={data.ref} />
+			</div>
+		</div>
 	{/if}
 
 	<LoginButtons />

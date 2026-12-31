@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"planet/internal/errcode"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func signup(t *testing.T, svc AuthService, id, name string) (*dto.SessionTokens,
 	if err != nil || !res.IsNewUser || res.SessionTokens != nil {
 		t.Fatalf("expected new user, got %+v, %v", res, err)
 	}
-	return svc.CreateOAuthUser(&dto.CreateOAuthUserRequest{
+	return svc.CreateOAuthUser(t.Context(), &dto.CreateOAuthUserRequest{
 		Username: name, Nickname: name, AgreeTerms: true, AgreePrivacy: true, TempToken: res.TempToken,
 	})
 }
@@ -59,12 +60,12 @@ func TestSessions(t *testing.T) {
 
 	alive := func(name string, tokens *dto.SessionTokens, want bool) {
 		t.Helper()
-		got, err := svc.Refresh(tokens.RefreshToken)
+		got, err := svc.Refresh(t.Context(), tokens.RefreshToken)
 		if want && (err != nil || got.AccessToken == "") {
 			t.Fatalf("%s: refresh failed: %v", name, err)
 		}
-		if !want && !errors.Is(err, ErrInvalidSession) {
-			t.Fatalf("%s: err = %v, want ErrInvalidSession", name, err)
+		if !want && !errors.Is(err, errcode.SessionExpired) {
+			t.Fatalf("%s: err = %v, want errcode.SessionExpired", name, err)
 		}
 	}
 	alive("phone", phone, true)
@@ -80,7 +81,7 @@ func TestSessions(t *testing.T) {
 	}
 
 	// 로그아웃하면 그 기기만 풀린다.
-	if err := svc.Logout(phone.RefreshToken); err != nil {
+	if err := svc.Logout(t.Context(), phone.RefreshToken); err != nil {
 		t.Fatal(err)
 	}
 	alive("phone after logout", phone, false)
@@ -114,10 +115,10 @@ func TestInactiveAccountCannotLogin(t *testing.T) {
 		if err := db.Model(&model.User{}).Where("username = ?", "user").Update("user_status", status).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := oauthLogin(t, svc, "100"); !errors.Is(err, ErrAccountDisabled) {
+		if _, err := oauthLogin(t, svc, "100"); !errors.Is(err, errcode.AccountDisabled) {
 			t.Fatalf("%s login err = %v", status, err)
 		}
-		if _, err := svc.Refresh(tokens.RefreshToken); !errors.Is(err, ErrInvalidSession) {
+		if _, err := svc.Refresh(t.Context(), tokens.RefreshToken); !errors.Is(err, errcode.SessionExpired) {
 			t.Fatalf("%s refresh err = %v", status, err)
 		}
 	}
@@ -133,29 +134,29 @@ func TestSocialAccountIsUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 가입 전에 받아 둔 임시 토큰으로 계정을 하나 더 만들 수 없다.
-	_, err = svc.CreateOAuthUser(&dto.CreateOAuthUserRequest{
+	_, err = svc.CreateOAuthUser(t.Context(), &dto.CreateOAuthUserRequest{
 		Username: "second", Nickname: "second", AgreeTerms: true, AgreePrivacy: true, TempToken: first.TempToken,
 	})
-	if !errors.Is(err, ErrInvalidTempToken) {
+	if !errors.Is(err, errcode.SignupExpired) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestPasswordLoginLimit(t *testing.T) {
 	_, svc := newAuthService(t)
-	if _, err := svc.CreateUser(&dto.CreateUserRequest{Username: "user", Nickname: "user", Password: "password1", AgreeTerms: true, AgreePrivacy: true}); err != nil {
+	if _, err := svc.CreateUser(t.Context(), &dto.CreateUserRequest{Username: "user", Nickname: "user", Password: "password1", AgreeTerms: true, AgreePrivacy: true}); err != nil {
 		t.Fatal(err)
 	}
 	login := func(password string) error {
-		_, err := svc.Login(&dto.LoginRequest{Username: "user", Password: password})
+		_, err := svc.Login(t.Context(), &dto.LoginRequest{Username: "user", Password: password})
 		return err
 	}
 	for range maxLoginAttempts {
-		if err := login("wrong"); !errors.Is(err, ErrBadCredentials) {
+		if err := login("wrong"); !errors.Is(err, errcode.BadCredentials) {
 			t.Fatalf("err = %v", err)
 		}
 	}
-	if err := login("password1"); !errors.Is(err, ErrTooManyAttempts) {
+	if err := login("password1"); !errors.Is(err, errcode.TooManyLogins) {
 		t.Fatalf("correct password after too many attempts: err = %v", err)
 	}
 }

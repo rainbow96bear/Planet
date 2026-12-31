@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { errorText } from '$lib/api/client';
 	import { addEventReaction, removeEventReaction } from '$lib/api/reaction';
 	import type { Reactions, ReactionType } from '$lib/types/reaction';
 	import { loginPath } from '$lib/utils/login';
@@ -35,7 +36,7 @@
 	] as const satisfies { type: ReactionType; [key: string]: string }[];
 
 	let pending = $state<ReactionType | null>(null);
-	let failed = $state(false);
+	let error = $state('');
 
 	async function toggle(reaction: (typeof REACTIONS)[number]) {
 		if (!page.data.user) {
@@ -49,13 +50,13 @@
 		const before = { [on]: reactions[on], [count]: reactions[count] };
 		const next = !reactions[on];
 		pending = type;
-		failed = false;
+		error = '';
 		onupdate({ [on]: next, [count]: reactions[count] + (next ? 1 : -1) });
 		try {
 			await (next ? addEventReaction : removeEventReaction)(eventId, type);
-		} catch {
+		} catch (e) {
 			onupdate(before);
-			failed = true;
+			error = errorText(e, '반영하지 못했습니다.');
 		} finally {
 			pending = null;
 		}
@@ -75,7 +76,7 @@
 			{#if reactions[r.count] > 0}<b>{reactions[r.count]}</b>{/if}
 		</button>
 	{/each}
-	{#if failed}<span class="hint" role="alert">반영하지 못했습니다.</span>{/if}
+	{#if error}<span class="hint" role="alert">{error}</span>{/if}
 </div>
 
 <style>

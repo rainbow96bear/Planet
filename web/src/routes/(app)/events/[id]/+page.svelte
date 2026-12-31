@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { errorText } from '$lib/api/client';
 	import { copyEvent, deleteEvent } from '$lib/api/event';
 	import ContactLine from '$lib/components/ContactLine.svelte';
 	import EventModal from '$lib/components/EventModal.svelte';
@@ -49,8 +50,8 @@
 			await copyEvent(event.id, isAllDay(event.start_at, event.end_at) ? null : DEFAULT_REMINDER);
 			event = { ...event, is_copied: true };
 			toast.show('내 일정에 추가했습니다.');
-		} catch {
-			error = '내 일정에 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+		} catch (e) {
+			error = errorText(e, '내 일정에 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = false;
 		}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { reasonOr } from '$lib/api/client';
+	import { errorText, faultRef } from '$lib/api/client';
 	import {
 		deleteEvent,
 		getEventsByMonth,
@@ -13,9 +13,11 @@
 	import { toast } from '$lib/state/toast.svelte';
 	import { toDayItems } from '$lib/utils/calendar';
 	import { isSameDay, shiftDate } from '$lib/utils/date';
+	import type { ErrorRef } from '$lib/utils/errorRef';
 	import { onResume } from '$lib/utils/resume';
 	import { DAY_MINUTES, endMinutesClamped, startMinutes } from '$lib/utils/schedule';
 	import DayPanel from './DayPanel.svelte';
+	import ErrorNumber from './ErrorNumber.svelte';
 	import EventModal from './EventModal.svelte';
 	import Icon from './Icon.svelte';
 	import MonthCalendar from './MonthCalendar.svelte';
@@ -42,6 +44,7 @@
 			month: number;
 			events: CalendarEvent[] | null;
 			orbitEvents: OrbitEvent[] | null;
+			ref?: ErrorRef;
 		};
 		onCreated?: () => void;
 	} = $props();
@@ -58,6 +61,7 @@
 
 	let busy = $state(false);
 	let loadFailed = $state(first.events === null || first.orbitEvents === null);
+	let loadRef = $state(first.ref);
 	let actionError = $state('');
 
 	// 휴대폰에서만 쓰는 보기 전환. PC는 항상 월간 달력을 보여준다.
@@ -83,8 +87,10 @@
 			if (id !== requestId) return;
 			events = mine;
 			orbitEvents = orbit;
-		} catch {
-			if (id === requestId) loadFailed = true;
+		} catch (e) {
+			if (id !== requestId) return;
+			loadFailed = true;
+			loadRef = faultRef(e);
 		} finally {
 			if (id === requestId) busy = false;
 		}
@@ -175,7 +181,7 @@
 			await setEventCompletion(event.id, next);
 		} catch (e) {
 			apply(!next);
-			actionError = reasonOr(e, '완료 상태를 바꾸지 못했습니다. 다시 시도해 주세요.');
+			actionError = errorText(e, '완료 상태를 바꾸지 못했습니다. 다시 시도해 주세요.');
 		}
 	}
 
@@ -299,7 +305,10 @@
 	<div class="day">
 		{#if loadFailed}
 			<div class="alert" role="alert">
-				일정을 불러오지 못했습니다.
+				<div>
+					일정을 불러오지 못했습니다.
+					<ErrorNumber of={loadRef} />
+				</div>
 				<button class="btn" onclick={reload}>다시 시도</button>
 			</div>
 		{/if}

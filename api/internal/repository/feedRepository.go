@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"planet/internal/dto"
 	"planet/internal/model"
 
@@ -8,11 +9,11 @@ import (
 )
 
 type FeedRepository interface {
-	Create(tx *gorm.DB, feed *model.Feed) error
-	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error
-	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
-	FindFeed(userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error)
-	FindExploreFeed(userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error)
+	Create(ctx context.Context, tx *gorm.DB, feed *model.Feed) error
+	DeleteByActorAndEvent(ctx context.Context, tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error
+	DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error
+	FindFeed(ctx context.Context, userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error)
+	FindExploreFeed(ctx context.Context, userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error)
 }
 
 type feedRepository struct {
@@ -23,49 +24,49 @@ func NewFeedRepository(db *gorm.DB) FeedRepository {
 	return &feedRepository{db: db}
 }
 
-func (r *feedRepository) getDB(tx *gorm.DB) *gorm.DB {
+func (r *feedRepository) getDB(ctx context.Context, tx *gorm.DB) *gorm.DB {
 	if tx != nil {
 		return tx
 	}
-	return r.db
+	return r.db.WithContext(ctx)
 }
 
-func (r *feedRepository) Create(tx *gorm.DB, feed *model.Feed) error {
-	return r.getDB(tx).Create(feed).Error
+func (r *feedRepository) Create(ctx context.Context, tx *gorm.DB, feed *model.Feed) error {
+	return r.getDB(ctx, tx).Create(feed).Error
 }
 
-func (r *feedRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error {
-	return r.getDB(tx).
+func (r *feedRepository) DeleteByActorAndEvent(ctx context.Context, tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error {
+	return r.getDB(ctx, tx).
 		Where("actor_id = ? AND event_id = ? AND type = ?", actorID, eventID, feedType).
 		Delete(&model.Feed{}).Error
 }
 
-func (r *feedRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
-	return r.getDB(tx).
+func (r *feedRepository) DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error {
+	return r.getDB(ctx, tx).
 		Where("event_id IN ?", eventIDs).
 		Delete(&model.Feed{}).Error
 }
 
-func (r *feedRepository) FindFeed(userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error) {
+func (r *feedRepository) FindFeed(ctx context.Context, userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error) {
 	visible, viewer := visibleTo("e", userID)
-	return r.find(userID, page, limit, r.db.
+	return r.find(ctx, userID, page, limit, r.db.WithContext(ctx).
 		Where("f.actor_id IN (?)",
-			r.db.Table("orbits").
+			r.db.WithContext(ctx).Table("orbits").
 				Select("orbited_id").
 				Where("orbiter_id = ? AND status = ?", userID, model.OrbitStatusAccepted),
 		).
 		Where(visible, viewer))
 }
 
-func (r *feedRepository) FindExploreFeed(userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error) {
+func (r *feedRepository) FindExploreFeed(ctx context.Context, userID string, page dto.PageQuery, limit int) ([]*dto.GetFeedResponse, error) {
 	public, viewer := publicTo("e", userID)
-	return r.find(userID, page, limit, r.db.Where(public, viewer))
+	return r.find(ctx, userID, page, limit, r.db.WithContext(ctx).Where(public, viewer))
 }
 
 // find는 condition에 맞는 활동을 반응 수와 함께 최신순으로 찾는다.
 // 보여줄 것을 먼저 고른 뒤 그것의 반응만 센다. 전체의 반응을 세고 나서 고르면 활동이 쌓일수록 느려진다.
-func (r *feedRepository) find(userID string, page dto.PageQuery, limit int, condition *gorm.DB) ([]*dto.GetFeedResponse, error) {
-	shown := newestFirst(r.db.
+func (r *feedRepository) find(ctx context.Context, userID string, page dto.PageQuery, limit int, condition *gorm.DB) ([]*dto.GetFeedResponse, error) {
+	shown := newestFirst(r.db.WithContext(ctx).
 		Table("feeds f").
 		Select(`
 			f.id, f.actor_id, f.type, f.event_id, f.created_at,
@@ -78,7 +79,7 @@ func (r *feedRepository) find(userID string, page dto.PageQuery, limit int, cond
 
 	viewerID := nullableID(userID) // 비로그인이면 NULL
 	result := []*dto.GetFeedResponse{}
-	err := r.db.
+	err := r.db.WithContext(ctx).
 		Table("(?) s", shown).
 		Select(`
 			s.id            AS feed_id,

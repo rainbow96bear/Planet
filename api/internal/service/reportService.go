@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/repository"
 	"strings"
@@ -15,14 +17,9 @@ import (
 // 한 사람이 하루에 보낼 수 있는 신고 수. 신고를 쏟아내 다른 신고를 묻히게 하는 것을 막는다.
 const dailyReportLimit = 20
 
-var (
-	ErrSelfReport     = errors.New("자기 자신은 신고할 수 없습니다")
-	ErrTooManyReports = errors.New("오늘 보낼 수 있는 신고를 모두 보냈습니다. 내일 다시 시도해 주세요")
-)
-
 type ReportService interface {
 	// Create는 신고를 저장한다. 처리하지 않은 같은 신고가 있으면 그대로 성공한다.
-	Create(*dto.CreateReportRequest) error
+	Create(ctx context.Context, req *dto.CreateReportRequest) error
 }
 
 type reportService struct {
@@ -39,25 +36,25 @@ func NewReportService(
 	return &reportService{reportRepo: reportRepo, userRepo: userRepo, eventRepo: eventRepo}
 }
 
-func (s *reportService) Create(req *dto.CreateReportRequest) error {
-	owner, snapshot, err := s.target(req)
+func (s *reportService) Create(ctx context.Context, req *dto.CreateReportRequest) error {
+	owner, snapshot, err := s.target(ctx, req)
 	if err != nil {
-		if !errors.Is(err, ErrUserNotFound) && !errors.Is(err, ErrEventNotFound) {
-			slog.Error("report failed: target lookup", "target_type", req.TargetType, "target_id", req.TargetID, "error", err)
+		if !errors.Is(err, errcode.UserNotFound) && !errors.Is(err, errcode.EventNotFound) {
+			slog.ErrorContext(ctx, "report failed: target lookup", "target_type", req.TargetType, "target_id", req.TargetID, "error", err)
 		}
 		return err
 	}
 	if owner == req.ReporterID {
-		return ErrSelfReport
+		return errcode.SelfReport
 	}
 
-	sent, err := s.reportRepo.CountSince(req.ReporterID, time.Now().Add(-24*time.Hour))
+	sent, err := s.reportRepo.CountSince(ctx, req.ReporterID, time.Now().Add(-24*time.Hour))
 	if err != nil {
-		slog.Error("failed to count reports", "reporter_id", req.ReporterID, "error", err)
+		slog.ErrorContext(ctx, "failed to count reports", "reporter_id", req.ReporterID, "error", err)
 		return err
 	}
 	if sent >= dailyReportLimit {
-		return ErrTooManyReports
+		return errcode.TooManyReports
 	}
 
 	report := &model.Report{
@@ -69,25 +66,25 @@ func (s *reportService) Create(req *dto.CreateReportRequest) error {
 		Detail:       strings.TrimSpace(req.Detail),
 		Snapshot:     snapshot,
 	}
-	created, err := s.reportRepo.Create(report)
+	created, err := s.reportRepo.Create(ctx, report)
 	if err != nil {
-		slog.Error("failed to save report", "reporter_id", req.ReporterID, "target_id", req.TargetID, "error", err)
+		slog.ErrorContext(ctx, "failed to save report", "reporter_id", req.ReporterID, "target_id", req.TargetID, "error", err)
 		return err
 	}
 	if created {
 		// 운영자가 알아챌 수 있도록 남긴다. 신고 내용은 개인적인 글이라 로그에 적지 않는다.
-		slog.Warn("report received", "report_id", report.ID, "target_type", req.TargetType, "reason", req.Reason)
+		slog.WarnContext(ctx, "report received", "report_id", report.ID, "target_type", req.TargetType, "reason", req.Reason)
 	}
 	return nil
 }
 
 // target은 신고 대상의 주인과 지금 내용을 찾는다.
-func (s *reportService) target(req *dto.CreateReportRequest) (ownerID, snapshot string, err error) {
+func (s *reportService) target(ctx context.Context, req *dto.CreateReportRequest) (ownerID, snapshot string, err error) {
 	if req.TargetType == model.ReportTargetEvent {
 		// 볼 수 없는 일정은 신고로도 존재를 확인할 수 없게 한다.
-		event, err := s.eventRepo.GetVisibleEvent(req.TargetID, req.ReporterID)
+		event, err := s.eventRepo.GetVisibleEvent(ctx, req.TargetID, req.ReporterID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", "", ErrEventNotFound
+			return "", "", errcode.EventNotFound
 		}
 		if err != nil {
 			return "", "", err
@@ -96,9 +93,9 @@ func (s *reportService) target(req *dto.CreateReportRequest) (ownerID, snapshot 
 	}
 
 	// 상대가 나를 먼저 차단했더라도 신고할 수 있다.
-	user, err := s.userRepo.FindByUserId(req.TargetID)
+	user, err := s.userRepo.FindByUserId(ctx, req.TargetID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", "", ErrUserNotFound
+		return "", "", errcode.UserNotFound
 	}
 	if err != nil {
 		return "", "", err

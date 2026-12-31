@@ -1,15 +1,10 @@
 package service
 
 import (
-	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"slices"
 	"time"
-)
-
-var (
-	ErrRepeatTooLong = errors.New("반복은 시작하는 날부터 1년까지 등록할 수 있습니다")
-	ErrRepeatEmpty   = errors.New("종료일까지 반복할 날이 없습니다")
 )
 
 // occurrences는 반복할 날마다의 시작 시각을 순서대로 구한다. 날짜와 요일은 한국 시간을 따른다.
@@ -21,7 +16,7 @@ func occurrences(start time.Time, repeat *dto.EventRepeat) ([]time.Time, error) 
 	}
 	end := until.AddDate(0, 0, 1) // 마지막 날을 포함한다
 	if until.After(start.AddDate(1, 0, 0)) {
-		return nil, ErrRepeatTooLong
+		return nil, errcode.RepeatTooLong
 	}
 
 	weekdays := repeat.Weekdays
@@ -44,7 +39,7 @@ func occurrences(start time.Time, repeat *dto.EventRepeat) ([]time.Time, error) 
 		result = append(result, day)
 	}
 	if len(result) == 0 {
-		return nil, ErrRepeatEmpty
+		return nil, errcode.RepeatEmpty
 	}
 	return result, nil
 }

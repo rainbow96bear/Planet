@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"log/slog"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 
 	"github.com/gin-gonic/gin"
@@ -23,8 +24,8 @@ func RequireInternalKey(key string) gin.HandlerFunc {
 		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
 			// 403은 웹이 '정지된 계정'으로 안내하므로 쓰지 않는다.
 			// 우리 웹 서버가 이 응답을 받는다면 양쪽의 키가 다른 것이다.
-			slog.Warn("rejected request: "+InternalKeyHeader+" does not match INTERNAL_API_KEY", "path", c.Request.URL.Path)
-			pkg.Fail(c, 503, "서비스를 이용할 수 없습니다")
+			slog.WarnContext(c.Request.Context(), "rejected request: "+InternalKeyHeader+" does not match INTERNAL_API_KEY", "path", c.Request.URL.Path)
+			pkg.Fail(c, errcode.KeyMismatch)
 			c.Abort()
 			return
 		}

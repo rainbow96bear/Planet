@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"strings"
 
@@ -13,7 +14,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
 		claims, err := pkg.ParseAccessToken(tokenString)
 		if err != nil {
-			pkg.Fail(c, 401, "인증이 필요합니다")
+			pkg.Fail(c, errcode.LoginRequired)
 			c.Abort()
 			return
 		}

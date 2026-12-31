@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"errors"
+	"planet/internal/errcode"
 	"reflect"
 	"strings"
 
@@ -26,11 +27,12 @@ var fieldNames = map[string]string{
 // FailBinding은 요청을 읽지 못했을 때 무엇을 고쳐야 하는지 알려 준다.
 // 라이브러리의 오류 문구는 영어이고 내부 이름이 들어 있어 그대로 보내지 않는다.
 func FailBinding(c *gin.Context, err error) {
-	Fail(c, 400, bindingMessage(err))
+	_ = c.Error(err) // 웹이 틀린 값을 보냈을 때 로그에서 어느 항목인지 알 수 있다
+	FailWith(c, errcode.BadRequest, gin.H{"message": bindingMessage(err)})
 }
 
 func bindingMessage(err error) string {
-	const unknown = "요청 내용이 올바르지 않습니다"
+	unknown := errcode.BadRequest.Message
 	var invalid validator.ValidationErrors
 	if !errors.As(err, &invalid) {
 		return unknown // JSON 형식이 틀렸거나 값의 종류가 다름

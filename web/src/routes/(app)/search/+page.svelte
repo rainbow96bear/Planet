@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PersonLink from '$lib/components/PersonLink.svelte';
@@ -32,6 +33,7 @@
 	{#if data.users === null}
 		<div class="empty">
 			<strong>검색하지 못했습니다</strong>
+			<ErrorNumber of={data.ref} />
 			<button class="btn" onclick={() => invalidateAll()}>다시 시도</button>
 		</div>
 	{:else if !data.q}

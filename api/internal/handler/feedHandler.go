@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -31,9 +32,9 @@ func (h *feedHandler) GetFeed(c *gin.Context) {
 	if !ok {
 		return
 	}
-	feed, err := h.feedSvc.GetFeed(userID, page)
+	feed, err := h.feedSvc.GetFeed(c.Request.Context(), userID, page)
 	if err != nil {
-		pkg.Fail(c, 500, "피드를 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.FeedLoadFailed)
 		return
 	}
 	pkg.Success(c, 200, feed)
@@ -45,9 +46,9 @@ func (h *feedHandler) GetExploreFeed(c *gin.Context) {
 		return
 	}
 	// 비로그인이면 userID가 빈 문자열이며, 공개 피드를 반응 여부 없이 조회한다.
-	feed, err := h.feedSvc.GetExploreFeed(c.GetString("userID"), page)
+	feed, err := h.feedSvc.GetExploreFeed(c.Request.Context(), c.GetString("userID"), page)
 	if err != nil {
-		pkg.Fail(c, 500, "피드를 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.ExploreLoadFailed)
 		return
 	}
 

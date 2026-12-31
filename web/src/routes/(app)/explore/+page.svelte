@@ -4,6 +4,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getOlderFeeds } from '$lib/api/feed';
 	import { mayHaveMore } from '$lib/api/page';
+	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
 	import FeedCard from '$lib/components/FeedCard.svelte';
 	import MoreButton from '$lib/components/MoreButton.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -59,6 +60,7 @@
 		{#if data.feeds === null}
 			<div class="empty">
 				<strong>활동을 불러오지 못했습니다</strong>
+				<ErrorNumber of={data.ref} />
 				<button class="btn" onclick={() => invalidateAll()}>다시 시도</button>
 			</div>
 		{:else if feeds.length === 0}

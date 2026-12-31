@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
-	import { ApiError } from '$lib/api/client';
+	import { ApiError, errorText } from '$lib/api/client';
 	import { createOAuthUser, checkUsername } from '$lib/api/auth';
 	import { validateNickname } from '$lib/utils/validation';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -51,9 +51,9 @@
 				if (myCheckId !== usernameCheckId) return; // 더 최신 입력이 있으면 이 결과는 버림
 				usernameOk = res.available;
 				usernameMsg = res.available ? '사용 가능한 아이디입니다.' : '이미 사용 중인 아이디입니다.';
-			} catch {
+			} catch (e) {
 				if (myCheckId !== usernameCheckId) return;
-				usernameMsg = '확인 중 오류가 발생했습니다.';
+				usernameMsg = errorText(e, '아이디를 확인하지 못했습니다.');
 			}
 		}, 500);
 	}
@@ -119,10 +119,8 @@
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) {
 				error = '로그인 정보가 만료됐습니다. 처음부터 다시 로그인해 주세요.';
-			} else if (e instanceof ApiError && e.status === 409) {
-				error = e.message;
 			} else {
-				error = '가입하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+				error = errorText(e, '가입하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			}
 		} finally {
 			loading = false;

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -30,9 +31,9 @@ func (h *searchHandler) SearchUsers(c *gin.Context) {
 	}
 
 	req.RequesterUserId = c.GetString("userID")
-	users, err := h.searchSvc.SearchUsers(&req)
+	users, err := h.searchSvc.SearchUsers(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.SearchFailed)
 		return
 	}
 

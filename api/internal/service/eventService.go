@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/repository"
 	"time"
@@ -13,17 +15,17 @@ import (
 )
 
 type EventService interface {
-	CreateEvent(*dto.CreateEventRequest) (*dto.CreateEventResponse, error)
+	CreateEvent(ctx context.Context, req *dto.CreateEventRequest) (*dto.CreateEventResponse, error)
 	// GetEvent는 viewerID가 볼 수 있는 일정의 상세를 준다. 볼 수 없으면 ErrEventNotFound다.
-	GetEvent(eventID, viewerID string) (*dto.EventDetailResponse, error)
+	GetEvent(ctx context.Context, eventID, viewerID string) (*dto.EventDetailResponse, error)
 	// CopyEvent는 다른 사람의 일정을 '나만 보기'로 내 일정에 추가한다. 이미 추가했으면 그대로 성공한다.
-	CopyEvent(*dto.CopyEventRequest) error
-	DeleteEvent(*dto.DeleteEventRequest) error
-	GetEventsByMonth(*dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error)
-	GetOrbitEventsByMonth(req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error)
-	UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEventResponse, error)
+	CopyEvent(ctx context.Context, req *dto.CopyEventRequest) error
+	DeleteEvent(ctx context.Context, req *dto.DeleteEventRequest) error
+	GetEventsByMonth(ctx context.Context, req *dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error)
+	GetOrbitEventsByMonth(ctx context.Context, req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error)
+	UpdateEvent(ctx context.Context, req *dto.UpdateEventRequest) (*dto.UpdateEventResponse, error)
 	// SetCompletion은 완료 여부를 지정한 값으로 맞춘다. 같은 요청을 여러 번 보내도 결과가 같다.
-	SetCompletion(*dto.SetCompletionRequest) error
+	SetCompletion(ctx context.Context, req *dto.SetCompletionRequest) error
 }
 
 type eventService struct {
@@ -50,7 +52,7 @@ func NewEventService(
 	}
 }
 
-func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEventResponse, error) {
+func (s *eventService) CreateEvent(ctx context.Context, req *dto.CreateEventRequest) (*dto.CreateEventResponse, error) {
 	// 공개 범위를 지정하지 않은 요청은 가장 좁은 범위로 저장한다.
 	if req.Visibility == "" {
 		req.Visibility = model.VisibilityPrivate
@@ -85,22 +87,22 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 	}
 	event := events[0]
 
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := s.eventRepo.CreateEvents(tx, events); err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.eventRepo.CreateEvents(ctx, tx, events); err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return err // 이미 추가한 일정. CopyEvent가 처리한다
 			}
-			slog.Error("failed to create event", "user_id", req.UserID, "error", err)
+			slog.ErrorContext(ctx, "failed to create event", "user_id", req.UserID, "error", err)
 			return err
 		}
 
 		// 반복 일정이 피드를 채우지 않도록 첫 일정만 올린다.
-		if err := s.feedRepo.Create(tx, &model.Feed{
+		if err := s.feedRepo.Create(ctx, tx, &model.Feed{
 			ActorID: req.UserID,
 			EventID: event.ID,
 			Type:    model.EventCreated,
 		}); err != nil {
-			slog.Error("failed to create feed for event", "event_id", event.ID, "user_id", req.UserID, "error", err)
+			slog.ErrorContext(ctx, "failed to create feed for event", "event_id", event.ID, "user_id", req.UserID, "error", err)
 			return err
 		}
 
@@ -110,7 +112,7 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 		return nil, err
 	}
 
-	slog.Info("event created", "event_id", event.ID, "user_id", req.UserID, "visibility", event.Visibility, "count", len(events))
+	slog.InfoContext(ctx, "event created", "event_id", event.ID, "user_id", req.UserID, "visibility", event.Visibility, "count", len(events))
 
 	return &dto.CreateEventResponse{
 		ID:           event.ID,
@@ -125,22 +127,17 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 	}, nil
 }
 
-var (
-	ErrCopyOwnEvent  = errors.New("내 일정은 추가할 수 없습니다")
-	ErrNotEventOwner = errors.New("내 일정만 바꿀 수 있습니다")
-)
-
-func (s *eventService) visibleEvent(eventID, viewerID string) (*model.Event, error) {
+func (s *eventService) visibleEvent(ctx context.Context, eventID, viewerID string) (*model.Event, error) {
 	// 주소에 적힌 값이라 uuid가 아닐 수 있다. 그대로 조회하면 DB 오류가 된다.
 	if uuid.Validate(eventID) != nil {
-		return nil, ErrEventNotFound
+		return nil, errcode.EventNotFound
 	}
-	event, err := s.eventRepo.GetVisibleEvent(eventID, viewerID)
+	event, err := s.eventRepo.GetVisibleEvent(ctx, eventID, viewerID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrEventNotFound
+		return nil, errcode.EventNotFound
 	}
 	if err != nil {
-		slog.Error("failed to fetch event", "event_id", eventID, "error", err)
+		slog.ErrorContext(ctx, "failed to fetch event", "event_id", eventID, "error", err)
 		return nil, err
 	}
 	return event, nil
@@ -148,26 +145,26 @@ func (s *eventService) visibleEvent(eventID, viewerID string) (*model.Event, err
 
 // ownEvent는 userID가 고칠 수 있는 자기 일정을 찾는다.
 // 남의 일정이면, 볼 수 있을 때만 권한이 없다고 알리고 볼 수 없으면 없는 일정으로 답한다.
-func (s *eventService) ownEvent(eventID, userID string) (*model.Event, error) {
-	event, err := s.visibleEvent(eventID, userID)
+func (s *eventService) ownEvent(ctx context.Context, eventID, userID string) (*model.Event, error) {
+	event, err := s.visibleEvent(ctx, eventID, userID)
 	if err != nil {
 		return nil, err
 	}
 	if event.UserID != userID {
-		slog.Warn("unauthorized event change attempt", "event_id", eventID, "owner_id", event.UserID, "requester_id", userID)
-		return nil, ErrNotEventOwner
+		slog.WarnContext(ctx, "unauthorized event change attempt", "event_id", eventID, "owner_id", event.UserID, "requester_id", userID)
+		return nil, errcode.NotEventOwner
 	}
 	return event, nil
 }
 
-func (s *eventService) GetEvent(eventID, viewerID string) (*dto.EventDetailResponse, error) {
-	event, err := s.visibleEvent(eventID, viewerID)
+func (s *eventService) GetEvent(ctx context.Context, eventID, viewerID string) (*dto.EventDetailResponse, error) {
+	event, err := s.visibleEvent(ctx, eventID, viewerID)
 	if err != nil {
 		return nil, err
 	}
-	reactions, err := s.reactionRepo.Summarize(eventID, viewerID)
+	reactions, err := s.reactionRepo.Summarize(ctx, eventID, viewerID)
 	if err != nil {
-		slog.Error("failed to summarize reactions", "event_id", eventID, "error", err)
+		slog.ErrorContext(ctx, "failed to summarize reactions", "event_id", eventID, "error", err)
 		return nil, err
 	}
 
@@ -196,23 +193,23 @@ func (s *eventService) GetEvent(eventID, viewerID string) (*dto.EventDetailRespo
 		res.RemindBefore, res.SeriesID = event.RemindBefore, event.SeriesID
 		res.Hidden, res.HiddenReason = event.HiddenAt != nil, event.HiddenReason
 	case viewerID != "":
-		if res.IsCopied, err = s.eventRepo.HasCopy(viewerID, eventID); err != nil {
-			slog.Error("failed to check copied event", "event_id", eventID, "user_id", viewerID, "error", err)
+		if res.IsCopied, err = s.eventRepo.HasCopy(ctx, viewerID, eventID); err != nil {
+			slog.ErrorContext(ctx, "failed to check copied event", "event_id", eventID, "user_id", viewerID, "error", err)
 			return nil, err
 		}
 	}
 	return res, nil
 }
 
-func (s *eventService) CopyEvent(req *dto.CopyEventRequest) error {
-	event, err := s.visibleEvent(req.ID, req.UserID)
+func (s *eventService) CopyEvent(ctx context.Context, req *dto.CopyEventRequest) error {
+	event, err := s.visibleEvent(ctx, req.ID, req.UserID)
 	if err != nil {
 		return err
 	}
 	if event.UserID == req.UserID {
-		return ErrCopyOwnEvent
+		return errcode.CopyOwnEvent
 	}
-	_, err = s.CreateEvent(&dto.CreateEventRequest{
+	_, err = s.CreateEvent(ctx, &dto.CreateEventRequest{
 		UserID:       req.UserID,
 		Title:        event.Title,
 		Description:  event.Description,
@@ -229,53 +226,53 @@ func (s *eventService) CopyEvent(req *dto.CopyEventRequest) error {
 }
 
 // targets는 고치거나 지울 일정을 찾는다. 반복 일정이 아니면 범위와 관계없이 그 일정 하나다.
-func (s *eventService) targets(tx *gorm.DB, event *model.Event, scope dto.EventScope) ([]*model.Event, error) {
+func (s *eventService) targets(ctx context.Context, tx *gorm.DB, event *model.Event, scope dto.EventScope) ([]*model.Event, error) {
 	if scope != dto.EventScopeFollowing || event.SeriesID == nil {
 		return []*model.Event{event}, nil
 	}
-	return s.eventRepo.FindFollowing(tx, event)
+	return s.eventRepo.FindFollowing(ctx, tx, event)
 }
 
-func (s *eventService) DeleteEvent(req *dto.DeleteEventRequest) error {
-	event, err := s.ownEvent(req.ID, req.UserID)
+func (s *eventService) DeleteEvent(ctx context.Context, req *dto.DeleteEventRequest) error {
+	event, err := s.ownEvent(ctx, req.ID, req.UserID)
 	if err != nil {
 		return err
 	}
 
 	var ids []string
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		events, err := s.targets(tx, event, req.Scope)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		events, err := s.targets(ctx, tx, event, req.Scope)
 		if err != nil {
 			return err
 		}
 		for _, e := range events {
 			ids = append(ids, e.ID)
 		}
-		for _, remove := range []func(*gorm.DB, []string) error{
+		for _, remove := range []func(context.Context, *gorm.DB, []string) error{
 			s.eventRepo.DeleteEvents,
 			s.feedRepo.DeleteByEventIDs,
 			s.reactionRepo.DeleteByEventIDs,
 			s.notificationRepo.DeleteByEventIDs,
 		} {
-			if err := remove(tx, ids); err != nil {
+			if err := remove(ctx, tx, ids); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		slog.Error("failed to delete event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
+		slog.ErrorContext(ctx, "failed to delete event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
 		return err
 	}
 
-	slog.Info("event deleted", "event_id", req.ID, "user_id", req.UserID, "count", len(ids))
+	slog.InfoContext(ctx, "event deleted", "event_id", req.ID, "user_id", req.UserID, "count", len(ids))
 	return nil
 }
 
-func (s *eventService) GetEventsByMonth(req *dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error) {
-	events, err := s.eventRepo.GetEventsByMonth(req.UserID, req.Year, req.Month, req.RequesterUserId)
+func (s *eventService) GetEventsByMonth(ctx context.Context, req *dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error) {
+	events, err := s.eventRepo.GetEventsByMonth(ctx, req.UserID, req.Year, req.Month, req.RequesterUserId)
 	if err != nil {
-		slog.Error("failed to fetch events by month",
+		slog.ErrorContext(ctx, "failed to fetch events by month",
 			"user_id", req.UserID,
 			"year", req.Year,
 			"month", req.Month,
@@ -304,10 +301,10 @@ func (s *eventService) GetEventsByMonth(req *dto.GetEventsByMonthRequest) ([]*dt
 	return result, nil
 }
 
-func (s *eventService) GetOrbitEventsByMonth(req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error) {
-	events, err := s.eventRepo.GetOrbitEventsByMonth(req.OrbiterID, req.Year, req.Month)
+func (s *eventService) GetOrbitEventsByMonth(ctx context.Context, req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error) {
+	events, err := s.eventRepo.GetOrbitEventsByMonth(ctx, req.OrbiterID, req.Year, req.Month)
 	if err != nil {
-		slog.Error("failed to fetch orbit events",
+		slog.ErrorContext(ctx, "failed to fetch orbit events",
 			"orbiter_id", req.OrbiterID,
 			"year", req.Year,
 			"month", req.Month,
@@ -318,15 +315,15 @@ func (s *eventService) GetOrbitEventsByMonth(req *dto.GetOrbitEventsByMonthReque
 	return events, nil
 }
 
-func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEventResponse, error) {
-	existing, err := s.ownEvent(req.ID, req.UserID)
+func (s *eventService) UpdateEvent(ctx context.Context, req *dto.UpdateEventRequest) (*dto.UpdateEventResponse, error) {
+	existing, err := s.ownEvent(ctx, req.ID, req.UserID)
 	if err != nil {
 		return nil, err
 	}
 
 	updated := *existing
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		events, err := s.targets(tx, existing, req.Scope)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		events, err := s.targets(ctx, tx, existing, req.Scope)
 		if err != nil {
 			return err
 		}
@@ -334,7 +331,7 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 		for _, e := range events {
 			applyChange(e, existing, req)
 			e.RemindAt = nextReminder(e.StartAt, e.RemindBefore, now)
-			if err := s.eventRepo.UpdateEvent(tx, e); err != nil {
+			if err := s.eventRepo.UpdateEvent(ctx, tx, e); err != nil {
 				return err
 			}
 			if e.ID == existing.ID {
@@ -344,11 +341,11 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 		return nil
 	})
 	if err != nil {
-		slog.Error("failed to update event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
+		slog.ErrorContext(ctx, "failed to update event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
 		return nil, err
 	}
 
-	slog.Info("event updated", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope)
+	slog.InfoContext(ctx, "event updated", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope)
 
 	return &dto.UpdateEventResponse{
 		ID:           updated.ID,
@@ -393,28 +390,28 @@ func equalInt(a, b *int) bool {
 	return *a == *b
 }
 
-func (s *eventService) SetCompletion(req *dto.SetCompletionRequest) error {
-	event, err := s.ownEvent(req.ID, req.UserID)
+func (s *eventService) SetCompletion(ctx context.Context, req *dto.SetCompletionRequest) error {
+	event, err := s.ownEvent(ctx, req.ID, req.UserID)
 	if err != nil {
 		return err
 	}
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		changed, err := s.eventRepo.SetCompletion(tx, req.ID, *req.IsCompleted)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		changed, err := s.eventRepo.SetCompletion(ctx, tx, req.ID, *req.IsCompleted)
 		if err != nil || !changed {
 			return err // 이미 같은 상태면 피드를 중복해서 만들지 않는다
 		}
 		if *req.IsCompleted {
-			return s.feedRepo.Create(tx, &model.Feed{
+			return s.feedRepo.Create(ctx, tx, &model.Feed{
 				ActorID: event.UserID,
 				EventID: event.ID,
 				Type:    model.EventCompleted,
 			})
 		}
-		return s.feedRepo.DeleteByActorAndEvent(tx, event.UserID, event.ID, model.EventCompleted)
+		return s.feedRepo.DeleteByActorAndEvent(ctx, tx, event.UserID, event.ID, model.EventCompleted)
 	})
 	if err != nil {
-		slog.Error("failed to set event completion", "event_id", req.ID, "error", err)
+		slog.ErrorContext(ctx, "failed to set event completion", "event_id", req.ID, "error", err)
 	}
 	return err
 }

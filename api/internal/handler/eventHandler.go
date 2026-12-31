@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"errors"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -39,26 +39,18 @@ func (h *eventHandler) CreateEvent(c *gin.Context) {
 
 	req.UserID = c.GetString("userID")
 
-	event, err := h.eventSvc.CreateEvent(&req)
-	if errors.Is(err, service.ErrRepeatTooLong) || errors.Is(err, service.ErrRepeatEmpty) {
-		pkg.Fail(c, 400, err.Error())
-		return
-	}
+	event, err := h.eventSvc.CreateEvent(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.EventCreateFailed)
 		return
 	}
 	pkg.Success(c, 201, event)
 }
 
 func (h *eventHandler) GetEvent(c *gin.Context) {
-	event, err := h.eventSvc.GetEvent(c.Param("event_id"), c.GetString("userID"))
-	if errors.Is(err, service.ErrEventNotFound) {
-		pkg.Fail(c, 404, err.Error())
-		return
-	}
+	event, err := h.eventSvc.GetEvent(c.Request.Context(), c.Param("event_id"), c.GetString("userID"))
 	if err != nil {
-		pkg.Fail(c, 500, "일정을 불러오지 못했습니다")
+		pkg.FailErr(c, err, errcode.EventLoadFailed)
 		return
 	}
 	pkg.Success(c, 200, event)
@@ -73,17 +65,12 @@ func (h *eventHandler) CopyEvent(c *gin.Context) {
 	req.ID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
-	err := h.eventSvc.CopyEvent(&req)
-	switch {
-	case errors.Is(err, service.ErrEventNotFound):
-		pkg.Fail(c, 404, err.Error())
-	case errors.Is(err, service.ErrCopyOwnEvent):
-		pkg.Fail(c, 400, err.Error())
-	case err != nil:
-		pkg.Fail(c, 500, "일정을 추가하지 못했습니다")
-	default:
-		c.Status(204)
+	err := h.eventSvc.CopyEvent(c.Request.Context(), &req)
+	if err != nil {
+		pkg.FailErr(c, err, errcode.EventCopyFailed)
+		return
 	}
+	c.Status(204)
 }
 
 func (h *eventHandler) DeleteEvent(c *gin.Context) {
@@ -99,8 +86,8 @@ func (h *eventHandler) DeleteEvent(c *gin.Context) {
 		Scope:  query.Scope,
 	}
 
-	if err := h.eventSvc.DeleteEvent(&req); err != nil {
-		failEventChange(c, err)
+	if err := h.eventSvc.DeleteEvent(c.Request.Context(), &req); err != nil {
+		pkg.FailErr(c, err, errcode.EventDeleteFailed)
 		return
 	}
 	pkg.Success(c, 204, nil)
@@ -118,9 +105,9 @@ func (h *eventHandler) GetEventsByMonth(c *gin.Context) {
 	req.UserID = userID
 	req.RequesterUserId = c.GetString("userID")
 
-	events, err := h.eventSvc.GetEventsByMonth(&req)
+	events, err := h.eventSvc.GetEventsByMonth(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.CalendarLoadFailed)
 		return
 	}
 
@@ -141,9 +128,9 @@ func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
 	}
 	req.OrbiterID = c.GetString("userID")
 
-	events, err := h.eventSvc.GetOrbitEventsByMonth(&req)
+	events, err := h.eventSvc.GetOrbitEventsByMonth(c.Request.Context(), &req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		pkg.FailErr(c, err, errcode.OrbitCalendarLoadFailed)
 		return
 	}
 
@@ -170,9 +157,9 @@ func (h *eventHandler) UpdateEvent(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 	req.Scope = query.Scope
 
-	event, err := h.eventSvc.UpdateEvent(&req)
+	event, err := h.eventSvc.UpdateEvent(c.Request.Context(), &req)
 	if err != nil {
-		failEventChange(c, err)
+		pkg.FailErr(c, err, errcode.EventUpdateFailed)
 		return
 	}
 
@@ -188,20 +175,9 @@ func (h *eventHandler) SetCompletion(c *gin.Context) {
 	req.ID = c.Param("event_id")
 	req.UserID = c.GetString("userID")
 
-	if err := h.eventSvc.SetCompletion(&req); err != nil {
-		failEventChange(c, err)
+	if err := h.eventSvc.SetCompletion(c.Request.Context(), &req); err != nil {
+		pkg.FailErr(c, err, errcode.EventCompleteFailed)
 		return
 	}
 	c.Status(204)
-}
-
-func failEventChange(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, service.ErrEventNotFound):
-		pkg.Fail(c, 404, err.Error())
-	case errors.Is(err, service.ErrNotEventOwner):
-		pkg.Fail(c, 403, err.Error())
-	default:
-		pkg.FailInternal(c, err)
-	}
 }

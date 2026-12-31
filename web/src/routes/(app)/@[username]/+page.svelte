@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, invalidate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { errorText } from '$lib/api/client';
 	import { enterOrbit, leaveOrbit } from '$lib/api/user';
 	import Calendar from '$lib/components/Calendar.svelte';
 	import { unblockUser } from '$lib/api/safety';
@@ -27,7 +28,7 @@
 			await invalidate('app:user'); // 사람 색은 내가 Orbit한 사람들로 나눈다
 			await calendar?.reload();
 		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : '처리에 실패했습니다.';
+			errorMessage = errorText(e, '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = false;
 		}
@@ -66,7 +67,7 @@
 			await invalidateAll();
 			toast.show('차단을 해제했습니다.');
 		} catch (e) {
-			errorMessage = e instanceof Error ? e.message : '처리에 실패했습니다.';
+			errorMessage = errorText(e, '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = false;
 		}

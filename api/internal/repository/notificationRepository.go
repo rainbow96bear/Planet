@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"planet/internal/dto"
 	"planet/internal/model"
@@ -10,17 +11,17 @@ import (
 )
 
 type NotificationRepository interface {
-	Upsert(tx *gorm.DB, n *model.Notification) error                                                // 추가
-	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error // 추가
+	Upsert(ctx context.Context, tx *gorm.DB, n *model.Notification) error                                                // 추가
+	DeleteByActorAndEvent(ctx context.Context, tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error // 추가
 	// DeleteByEventIDs는 일정에 딸린 알림을 모두 지운다.
-	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
-	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
+	DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error
+	DeleteOrbit(ctx context.Context, tx *gorm.DB, orbiterID, orbitedID string) error
 	// DeleteBetween은 두 사람이 서로에게 만든 알림을 모두 지운다.
-	DeleteBetween(tx *gorm.DB, a, b string) error
+	DeleteBetween(ctx context.Context, tx *gorm.DB, a, b string) error
 	// FindList는 보낸 사람과 일정까지 합쳐 화면에 보여줄 알림을 최신순으로 찾는다.
-	FindList(receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error)
-	CountUnread(receiverID string) (int64, error)
-	MarkAllAsRead(receiverID string) error
+	FindList(ctx context.Context, receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error)
+	CountUnread(ctx context.Context, receiverID string) (int64, error)
+	MarkAllAsRead(ctx context.Context, receiverID string) error
 }
 
 type notificationRepository struct {
@@ -31,15 +32,15 @@ func NewNotificationRepository(db *gorm.DB) NotificationRepository {
 	return &notificationRepository{db: db}
 }
 
-func (r *notificationRepository) getDB(tx *gorm.DB) *gorm.DB {
+func (r *notificationRepository) getDB(ctx context.Context, tx *gorm.DB) *gorm.DB {
 	if tx != nil {
 		return tx
 	}
-	return r.db
+	return r.db.WithContext(ctx)
 }
 
-func (r *notificationRepository) Upsert(tx *gorm.DB, n *model.Notification) error {
-	return r.getDB(tx).
+func (r *notificationRepository) Upsert(ctx context.Context, tx *gorm.DB, n *model.Notification) error {
+	return r.getDB(ctx, tx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "receiver_id"},
@@ -53,40 +54,40 @@ func (r *notificationRepository) Upsert(tx *gorm.DB, n *model.Notification) erro
 		Create(n).Error
 }
 
-func (r *notificationRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error {
-	return r.getDB(tx).
+func (r *notificationRepository) DeleteByActorAndEvent(ctx context.Context, tx *gorm.DB, actorID, eventID string, nType model.NotificationType) error {
+	return r.getDB(ctx, tx).
 		Where("actor_id = ? AND target_id = ? AND type = ?", actorID, eventID, nType).
 		Delete(&model.Notification{}).Error
 }
 
-func (r *notificationRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
-	return r.getDB(tx).
+func (r *notificationRepository) DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error {
+	return r.getDB(ctx, tx).
 		Where("target_id IN ? AND target_type = ?", eventIDs, model.NotificationTargetTypeEvent).
 		Delete(&model.Notification{}).Error
 }
 
 // DeleteOrbit은 두 사람 사이의 Orbit 알림(요청·시작·수락)만 지운다.
-func (r *notificationRepository) DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error {
-	return r.getDB(tx).
+func (r *notificationRepository) DeleteOrbit(ctx context.Context, tx *gorm.DB, orbiterID, orbitedID string) error {
+	return r.getDB(ctx, tx).
 		Where("(receiver_id = ? AND actor_id = ? AND type IN ?) OR (receiver_id = ? AND actor_id = ? AND type = ?)",
 			orbitedID, orbiterID, []model.NotificationType{model.NotificationTypeOrbitEntered, model.NotificationTypeOrbitRequested},
 			orbiterID, orbitedID, model.NotificationTypeOrbitAccepted).
 		Delete(&model.Notification{}).Error
 }
 
-func (r *notificationRepository) DeleteBetween(tx *gorm.DB, a, b string) error {
-	return r.getDB(tx).
+func (r *notificationRepository) DeleteBetween(ctx context.Context, tx *gorm.DB, a, b string) error {
+	return r.getDB(ctx, tx).
 		Where("(receiver_id = ? AND actor_id = ?) OR (receiver_id = ? AND actor_id = ?)", a, b, b, a).
 		Delete(&model.Notification{}).Error
 }
 
-func (r *notificationRepository) FindList(receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error) {
+func (r *notificationRepository) FindList(ctx context.Context, receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error) {
 	// 내 일정에 대한 알림은 사람 대신 일정을 보여주므로 제목이 필요하다. 지운 일정의 알림은 뺀다.
 	mine := sql.Named("mine", []model.NotificationType{model.NotificationTypeEventReminder, model.NotificationTypeEventHidden})
 	reminder := sql.Named("reminder", model.NotificationTypeEventReminder)
 
 	result := []*dto.GetNotificationsResponse{}
-	err := newestFirst(r.db.
+	err := newestFirst(r.db.WithContext(ctx).
 		Table("notifications n").
 		Select(`
 			n.id, n.actor_id, n.type, n.is_read, n.created_at,
@@ -106,16 +107,16 @@ func (r *notificationRepository) FindList(receiverID string, page dto.PageQuery,
 	return result, err
 }
 
-func (r *notificationRepository) CountUnread(receiverID string) (int64, error) {
+func (r *notificationRepository) CountUnread(ctx context.Context, receiverID string) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.Notification{}).
+	err := r.db.WithContext(ctx).Model(&model.Notification{}).
 		Where("receiver_id = ? AND is_read = ?", receiverID, false).
 		Count(&count).Error
 	return count, err
 }
 
-func (r *notificationRepository) MarkAllAsRead(receiverID string) error {
-	return r.db.Model(&model.Notification{}).
+func (r *notificationRepository) MarkAllAsRead(ctx context.Context, receiverID string) error {
+	return r.db.WithContext(ctx).Model(&model.Notification{}).
 		Where("receiver_id = ? AND is_read = ?", receiverID, false).
 		Update("is_read", true).Error
 }

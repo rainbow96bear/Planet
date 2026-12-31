@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { reasonOr } from '$lib/api/client';
+	import { errorText } from '$lib/api/client';
 	import { createEvent, updateEvent } from '$lib/api/event';
 	import { push } from '$lib/state/push.svelte';
 	import type { CalendarEvent, EventScope, RepeatFreq, Visibility } from '$lib/types/event';
@@ -75,8 +75,8 @@
 		enabling = true;
 		try {
 			await push.enable();
-		} catch {
-			error = '푸시 알림을 켜지 못했습니다. 알림 설정에서 다시 시도해 주세요.';
+		} catch (e) {
+			error = errorText(e, '푸시 알림을 켜지 못했습니다. 알림 설정에서 다시 시도해 주세요.');
 		} finally {
 			enabling = false;
 		}
@@ -164,7 +164,7 @@
 				onSaved(await createEvent({ ...body, repeat }), !!repeat);
 			}
 		} catch (e) {
-			error = reasonOr(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+			error = errorText(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = null;
 		}
 	}
@@ -178,7 +178,7 @@
 		try {
 			await onDelete(original, scope);
 		} catch (e) {
-			error = reasonOr(e, '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+			error = errorText(e, '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = null;
 		}
 	}

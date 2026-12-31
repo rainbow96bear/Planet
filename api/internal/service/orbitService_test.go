@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"planet/internal/errcode"
 	"slices"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestOrbitApproval(t *testing.T) {
 	newUser := func(name string) string {
 		t.Helper()
 		u := &model.User{Username: name, Nickname: name}
-		if err := users.CreateUser(nil, u); err != nil {
+		if err := users.CreateUser(t.Context(), nil, u); err != nil {
 			t.Fatal(err)
 		}
 		return u.ID
@@ -35,7 +36,7 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	enter := func(from, to string, want model.OrbitStatus) {
 		t.Helper()
-		res, err := svc.Enter(&dto.OrbitRequest{OrbiterID: from, OrbitedID: to})
+		res, err := svc.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: from, OrbitedID: to})
 		must(err)
 		if res.OrbitStatus != want {
 			t.Fatalf("Enter = %q, want %q", res.OrbitStatus, want)
@@ -43,7 +44,7 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	status := func(from, to string, want model.OrbitStatus) {
 		t.Helper()
-		got, err := orbits.GetStatus(nil, from, to)
+		got, err := orbits.GetStatus(t.Context(), nil, from, to)
 		must(err)
 		if got != want {
 			t.Fatalf("status = %q, want %q", got, want)
@@ -51,7 +52,7 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	gravity := func(id string, want int64) {
 		t.Helper()
-		got, err := orbits.CountGravity(id)
+		got, err := orbits.CountGravity(t.Context(), id)
 		must(err)
 		if got != want {
 			t.Fatalf("gravity = %d, want %d", got, want)
@@ -59,7 +60,7 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	notified := func(id string, want ...model.NotificationType) {
 		t.Helper()
-		list, err := notifications.FindList(id, dto.PageQuery{}, 30)
+		list, err := notifications.FindList(t.Context(), id, dto.PageQuery{}, 30)
 		must(err)
 		got := []model.NotificationType{}
 		for _, n := range list {
@@ -72,7 +73,7 @@ func TestOrbitApproval(t *testing.T) {
 	}
 	setApproval := func(id, name string, on bool) {
 		t.Helper()
-		_, err := userSvc.UpdateProfile(&dto.UpdateProfileRequest{UserID: id, Nickname: name, OrbitApproval: &on})
+		_, err := userSvc.UpdateProfile(t.Context(), &dto.UpdateProfileRequest{UserID: id, Nickname: name, OrbitApproval: &on})
 		must(err)
 	}
 
@@ -85,12 +86,12 @@ func TestOrbitApproval(t *testing.T) {
 	notified(owner, model.NotificationTypeOrbitRequested)
 
 	// 요청한 사람이 스스로 수락할 수 없다.
-	if err := svc.Accept(&dto.OrbitRequest{OrbiterID: owner, OrbitedID: a}); !errors.Is(err, ErrOrbitRequestNotFound) {
+	if err := svc.Accept(t.Context(), &dto.OrbitRequest{OrbiterID: owner, OrbitedID: a}); !errors.Is(err, errcode.OrbitRequestNotFound) {
 		t.Fatalf("self accept err = %v", err)
 	}
 	status(a, owner, model.OrbitStatusPending)
 
-	must(svc.Accept(&dto.OrbitRequest{OrbiterID: a, OrbitedID: owner}))
+	must(svc.Accept(t.Context(), &dto.OrbitRequest{OrbiterID: a, OrbitedID: owner}))
 	status(a, owner, model.OrbitStatusAccepted)
 	gravity(owner, 1)
 	notified(owner)
@@ -98,7 +99,7 @@ func TestOrbitApproval(t *testing.T) {
 
 	// 거절하면 요청과 알림이 함께 사라지고, 다른 사람의 관계는 그대로다.
 	enter(b, owner, model.OrbitStatusPending)
-	must(svc.Remove(&dto.OrbitRequest{OrbiterID: b, OrbitedID: owner}))
+	must(svc.Remove(t.Context(), &dto.OrbitRequest{OrbiterID: b, OrbitedID: owner}))
 	status(b, owner, model.OrbitStatusNone)
 	status(a, owner, model.OrbitStatusAccepted)
 	notified(owner)
@@ -106,7 +107,7 @@ func TestOrbitApproval(t *testing.T) {
 	// 한 사람을 해제해도 다른 사람에게 보낸 알림은 남는다.
 	enter(b, owner, model.OrbitStatusPending)
 	enter(b, c, model.OrbitStatusPending)
-	must(svc.Remove(&dto.OrbitRequest{OrbiterID: b, OrbitedID: c}))
+	must(svc.Remove(t.Context(), &dto.OrbitRequest{OrbiterID: b, OrbitedID: c}))
 	notified(owner, model.NotificationTypeOrbitRequested)
 	notified(c)
 
@@ -121,10 +122,10 @@ func TestOrbitApproval(t *testing.T) {
 	gravity(owner, 3)
 	enter(newUser("d"), owner, model.OrbitStatusPending)
 
-	if _, err := svc.Enter(&dto.OrbitRequest{OrbiterID: a, OrbitedID: a}); !errors.Is(err, ErrSelfOrbit) {
+	if _, err := svc.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: a, OrbitedID: a}); !errors.Is(err, errcode.SelfOrbit) {
 		t.Fatalf("self orbit err = %v", err)
 	}
-	if _, err := svc.Enter(&dto.OrbitRequest{OrbiterID: a, OrbitedID: "00000000-0000-0000-0000-000000000000"}); !errors.Is(err, ErrUserNotFound) {
+	if _, err := svc.Enter(t.Context(), &dto.OrbitRequest{OrbiterID: a, OrbitedID: "00000000-0000-0000-0000-000000000000"}); !errors.Is(err, errcode.UserNotFound) {
 		t.Fatalf("unknown user err = %v", err)
 	}
 }

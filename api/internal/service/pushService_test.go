@@ -18,8 +18,8 @@ import (
 
 type fakePusher struct{ reminders []string }
 
-func (*fakePusher) PushFrom(string, string, model.NotificationType, string) {}
-func (p *fakePusher) PushReminder(e *model.Event, _ time.Time) {
+func (*fakePusher) PushFrom(context.Context, string, string, model.NotificationType, string) {}
+func (p *fakePusher) PushReminder(_ context.Context, e *model.Event, _ time.Time) {
 	p.reminders = append(p.reminders, e.Title)
 }
 
@@ -59,7 +59,7 @@ func TestPushDelivery(t *testing.T) {
 	users, subs := repository.NewUserRepository(db), repository.NewPushRepository(db)
 	me, friend := newTestUser(t, db, "me"), newTestUser(t, db, "friend")
 	for _, endpoint := range []string{"phone", "old"} {
-		if err := subs.Save(&model.PushSubscription{UserID: me.ID, Endpoint: endpoint}); err != nil {
+		if err := subs.Save(t.Context(), &model.PushSubscription{UserID: me.ID, Endpoint: endpoint}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,28 +78,30 @@ func TestPushDelivery(t *testing.T) {
 			t.Errorf("sent %q, want %q", got, want)
 		}
 	}
-	react := func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeReaction, "event-id") }
+	react := func(s PushService) {
+		s.PushFrom(t.Context(), me.ID, friend.ID, model.NotificationTypeReaction, "event-id")
+	}
 
 	expect(push(react), "phone: friend | 내 일정에 반응했습니다 | /events/event-id")
-	if left, _ := subs.FindByUserID(me.ID); len(left) != 1 {
+	if left, _ := subs.FindByUserID(t.Context(), me.ID); len(left) != 1 {
 		t.Errorf("gone subscription was kept: %d", len(left))
 	}
 
 	// 끈 종류만 오지 않는다. 지정하지 않은 종류는 바뀌지 않는다.
 	off := false
 	expect(push(func(s PushService) {
-		if err := s.UpdateSettings(me.ID, &dto.UpdateNotificationSettingsRequest{Reaction: &off}); err != nil {
+		if err := s.UpdateSettings(t.Context(), me.ID, &dto.UpdateNotificationSettingsRequest{Reaction: &off}); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.GetSettings(me.ID); err != nil || *got != (dto.NotificationSettingsResponse{Orbit: true, Reminder: true, PushPublicKey: "public"}) {
+		if got, err := s.GetSettings(t.Context(), me.ID); err != nil || *got != (dto.NotificationSettingsResponse{Orbit: true, Reminder: true, PushPublicKey: "public"}) {
 			t.Errorf("settings = %+v, %v", got, err)
 		}
 		react(s)
-		s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitRequested, "")
+		s.PushFrom(t.Context(), me.ID, friend.ID, model.NotificationTypeOrbitRequested, "")
 	}), "phone: friend | Orbit을 요청했습니다 | /orbiters")
 
 	db.Model(me).Update("user_status", model.UserStatusSuspended)
-	expect(push(func(s PushService) { s.PushFrom(me.ID, friend.ID, model.NotificationTypeOrbitEntered, "") }))
+	expect(push(func(s PushService) { s.PushFrom(t.Context(), me.ID, friend.ID, model.NotificationTypeOrbitEntered, "") }))
 
 	// 푸시를 설정하지 않은 서버에서도, 끝난 뒤에 불러도 문제가 없어야 한다.
 	disabled := NewPushService(subs, users, nil)
@@ -114,12 +116,12 @@ func TestPushSubscriptionOwnership(t *testing.T) {
 	a, b := newTestUser(t, db, "a"), newTestUser(t, db, "b")
 	save := func(user *model.User, endpoint string) {
 		t.Helper()
-		if err := subs.Save(&model.PushSubscription{UserID: user.ID, Endpoint: endpoint}); err != nil {
+		if err := subs.Save(t.Context(), &model.PushSubscription{UserID: user.ID, Endpoint: endpoint}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	endpoints := func(user *model.User) int {
-		list, err := subs.FindByUserID(user.ID)
+		list, err := subs.FindByUserID(t.Context(), user.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +135,7 @@ func TestPushSubscriptionOwnership(t *testing.T) {
 		t.Errorf("a = %d, b = %d", endpoints(a), endpoints(b))
 	}
 	// 남의 구독은 지울 수 없다.
-	if err := subs.Delete(a.ID, "browser"); err != nil || endpoints(b) != 1 {
+	if err := subs.Delete(t.Context(), a.ID, "browser"); err != nil || endpoints(b) != 1 {
 		t.Errorf("err = %v, b = %d", err, endpoints(b))
 	}
 	for i := range 12 {
@@ -153,7 +155,7 @@ func TestReminders(t *testing.T) {
 	minutes := func(n int) *int { return &n }
 	create := func(title string, startIn time.Duration, before *int) string {
 		t.Helper()
-		e, err := eventSvc.CreateEvent(&dto.CreateEventRequest{UserID: me.ID, Title: title, StartAt: now.Add(startIn), EndAt: now.Add(startIn + time.Hour), Visibility: model.VisibilityPublic, RemindBefore: before})
+		e, err := eventSvc.CreateEvent(t.Context(), &dto.CreateEventRequest{UserID: me.ID, Title: title, StartAt: now.Add(startIn), EndAt: now.Add(startIn + time.Hour), Visibility: model.VisibilityPublic, RemindBefore: before})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,10 +184,10 @@ func TestReminders(t *testing.T) {
 	deleted := create("deleted", time.Hour, minutes(10))
 	create("after start", 0, minutes(-30))
 	completed := true
-	if err := eventSvc.SetCompletion(&dto.SetCompletionRequest{ID: done, UserID: me.ID, IsCompleted: &completed}); err != nil {
+	if err := eventSvc.SetCompletion(t.Context(), &dto.SetCompletionRequest{ID: done, UserID: me.ID, IsCompleted: &completed}); err != nil {
 		t.Fatal(err)
 	}
-	if err := eventSvc.DeleteEvent(&dto.DeleteEventRequest{ID: deleted, UserID: me.ID}); err != nil {
+	if err := eventSvc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: deleted, UserID: me.ID}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,12 +198,12 @@ func TestReminders(t *testing.T) {
 	expect(due(51*time.Minute), "[]") // 같은 알림을 두 번 보내지 않는다
 
 	// 시간을 미루면 새 시각에 다시 알린다. 알림 목록에는 하나만 남는다.
-	if _, err := eventSvc.UpdateEvent(&dto.UpdateEventRequest{ID: meeting, UserID: me.ID, Title: "moved", StartAt: now.Add(3 * time.Hour), EndAt: now.Add(4 * time.Hour), Visibility: model.VisibilityPublic, RemindBefore: minutes(60)}); err != nil {
+	if _, err := eventSvc.UpdateEvent(t.Context(), &dto.UpdateEventRequest{ID: meeting, UserID: me.ID, Title: "moved", StartAt: now.Add(3 * time.Hour), EndAt: now.Add(4 * time.Hour), Visibility: model.VisibilityPublic, RemindBefore: minutes(60)}); err != nil {
 		t.Fatal(err)
 	}
 	expect(due(119*time.Minute), "[]")
 	expect(due(120*time.Minute), "[moved]")
-	if list, err := notifications.FindList(me.ID, dto.PageQuery{}, 30); err != nil || len(list) != 2 {
+	if list, err := notifications.FindList(t.Context(), me.ID, dto.PageQuery{}, 30); err != nil || len(list) != 2 {
 		t.Errorf("notifications = %d, %v", len(list), err)
 	}
 
@@ -211,17 +213,17 @@ func TestReminders(t *testing.T) {
 	expect(due(6*time.Hour), "[not started]")
 
 	// 일정을 지우면 알림도 지운다.
-	if err := eventSvc.DeleteEvent(&dto.DeleteEventRequest{ID: meeting, UserID: me.ID}); err != nil {
+	if err := eventSvc.DeleteEvent(t.Context(), &dto.DeleteEventRequest{ID: meeting, UserID: me.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := notifications.FindList(me.ID, dto.PageQuery{}, 30); len(list) != 2 {
+	if list, _ := notifications.FindList(t.Context(), me.ID, dto.PageQuery{}, 30); len(list) != 2 {
 		t.Errorf("notifications after delete = %d", len(list))
 	}
 
 	// 알림 설정은 공개 일정이라도 본인에게만 보인다.
 	local := now.In(kst)
 	for viewer, visible := range map[string]bool{me.ID: true, friend.ID: false, "": false} {
-		list, err := eventSvc.GetEventsByMonth(&dto.GetEventsByMonthRequest{UserID: me.ID, RequesterUserId: viewer, Year: local.Year(), Month: int(local.Month())})
+		list, err := eventSvc.GetEventsByMonth(t.Context(), &dto.GetEventsByMonthRequest{UserID: me.ID, RequesterUserId: viewer, Year: local.Year(), Month: int(local.Month())})
 		if err != nil {
 			t.Fatal(err)
 		}

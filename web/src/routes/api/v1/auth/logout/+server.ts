@@ -12,7 +12,7 @@ export const POST: RequestHandler = async ({ cookies, fetch }) => {
 		await callApi(fetch, '/auth/logout', {
 			method: 'POST',
 			headers: { Authorization: `Bearer ${refreshToken}` }
-		}).catch((e) => console.error('logout failed', e));
+		});
 	}
 	return new Response(null, { status: 204 });
 };

@@ -6,14 +6,13 @@ import (
 	"errors"
 	"log/slog"
 	"planet/internal/dto"
+	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/repository"
 	"planet/internal/webpush"
 	"sync"
 	"time"
 )
-
-var ErrInvalidPushSubscription = errors.New("알림을 켤 수 없는 브라우저입니다")
 
 const (
 	pushWorkers   = 8
@@ -32,17 +31,17 @@ type PushMessage struct {
 type Pusher interface {
 	// PushFrom은 다른 사람의 행동(Orbit, 반응)을 알린다.
 	// eventID는 일정에 대한 행동일 때만 있다.
-	PushFrom(receiverID, actorID string, nType model.NotificationType, eventID string)
+	PushFrom(ctx context.Context, receiverID, actorID string, nType model.NotificationType, eventID string)
 	// PushReminder는 내 일정이 곧 시작함을 알린다.
-	PushReminder(event *model.Event, now time.Time)
+	PushReminder(ctx context.Context, event *model.Event, now time.Time)
 }
 
 type PushService interface {
 	Pusher
-	GetSettings(userID string) (*dto.NotificationSettingsResponse, error)
-	UpdateSettings(userID string, req *dto.UpdateNotificationSettingsRequest) error
-	Subscribe(userID string, req *dto.SavePushSubscriptionRequest) error
-	Unsubscribe(userID, endpoint string) error
+	GetSettings(ctx context.Context, userID string) (*dto.NotificationSettingsResponse, error)
+	UpdateSettings(ctx context.Context, userID string, req *dto.UpdateNotificationSettingsRequest) error
+	Subscribe(ctx context.Context, userID string, req *dto.SavePushSubscriptionRequest) error
+	Unsubscribe(ctx context.Context, userID, endpoint string) error
 	// Close는 대기 중인 알림을 마저 보내고 끝낸다. 이후에는 보낼 수 없다.
 	Close(ctx context.Context)
 }
@@ -54,6 +53,7 @@ type PushSender interface {
 }
 
 type pushJob struct {
+	ctx        context.Context // 푸시가 실패해도 어느 요청에서 시작됐는지 알 수 있다
 	receiverID string
 	nType      model.NotificationType
 	actorID    string      // 다른 사람의 행동일 때
@@ -79,7 +79,7 @@ func NewPushService(pushRepo repository.PushRepository, userRepo repository.User
 		go func() {
 			defer s.wg.Done()
 			for job := range s.jobs {
-				s.deliver(job)
+				s.deliver(job.ctx, job)
 			}
 		}()
 	}
@@ -99,16 +99,16 @@ func (s *pushService) Close(ctx context.Context) {
 	select {
 	case <-done:
 	case <-ctx.Done():
-		slog.Warn("push queue not drained before shutdown", "remaining", len(s.jobs))
+		slog.WarnContext(ctx, "push queue not drained before shutdown", "remaining", len(s.jobs))
 	}
 }
 
-func (s *pushService) PushFrom(receiverID, actorID string, nType model.NotificationType, eventID string) {
-	s.enqueue(pushJob{receiverID: receiverID, actorID: actorID, nType: nType, eventID: eventID})
+func (s *pushService) PushFrom(ctx context.Context, receiverID, actorID string, nType model.NotificationType, eventID string) {
+	s.enqueue(ctx, pushJob{receiverID: receiverID, actorID: actorID, nType: nType, eventID: eventID})
 }
 
-func (s *pushService) PushReminder(event *model.Event, now time.Time) {
-	s.enqueue(pushJob{receiverID: event.UserID, nType: model.NotificationTypeEventReminder, message: PushMessage{
+func (s *pushService) PushReminder(ctx context.Context, event *model.Event, now time.Time) {
+	s.enqueue(ctx, pushJob{receiverID: event.UserID, nType: model.NotificationTypeEventReminder, message: PushMessage{
 		Title: event.Title,
 		Body:  formatEventTime(event.StartAt, event.EndAt, now),
 		URL:   "/?date=" + event.StartAt.In(kst).Format(time.DateOnly),
@@ -116,7 +116,7 @@ func (s *pushService) PushReminder(event *model.Event, now time.Time) {
 	}})
 }
 
-func (s *pushService) enqueue(job pushJob) {
+func (s *pushService) enqueue(ctx context.Context, job pushJob) {
 	if s.sender == nil {
 		return
 	}
@@ -125,28 +125,29 @@ func (s *pushService) enqueue(job pushJob) {
 	if s.closed {
 		return
 	}
+	job.ctx = context.WithoutCancel(ctx) // 요청이 끝나거나 서버가 멈추는 중이어도 마저 보낸다
 	select {
 	case s.jobs <- job:
 	default:
 		// 알림 목록에는 이미 남았으므로 요청을 막는 대신 푸시만 버린다.
-		slog.Error("push queue is full, dropped", "receiver_id", job.receiverID, "type", job.nType)
+		slog.ErrorContext(ctx, "push queue is full, dropped", "receiver_id", job.receiverID, "type", job.nType)
 	}
 }
 
-func (s *pushService) deliver(job pushJob) {
+func (s *pushService) deliver(ctx context.Context, job pushJob) {
 	log := slog.With("receiver_id", job.receiverID, "type", job.nType)
 
-	subs, err := s.pushRepo.FindByUserID(job.receiverID)
+	subs, err := s.pushRepo.FindByUserID(ctx, job.receiverID)
 	if err != nil {
-		log.Error("push failed: subscriptions", "error", err)
+		log.ErrorContext(ctx, "push failed: subscriptions", "error", err)
 		return
 	}
 	if len(subs) == 0 {
 		return
 	}
-	receiver, err := s.userRepo.FindByUserId(job.receiverID)
+	receiver, err := s.userRepo.FindByUserId(ctx, job.receiverID)
 	if err != nil {
-		log.Error("push failed: receiver", "error", err)
+		log.ErrorContext(ctx, "push failed: receiver", "error", err)
 		return
 	}
 	if receiver.UserStatus != model.UserStatusActive || !wantsPush(&receiver, job.nType) {
@@ -155,16 +156,16 @@ func (s *pushService) deliver(job pushJob) {
 
 	message := job.message
 	if job.actorID != "" {
-		actor, err := s.userRepo.FindByUserId(job.actorID)
+		actor, err := s.userRepo.FindByUserId(ctx, job.actorID)
 		if err != nil {
-			log.Error("push failed: actor", "error", err)
+			log.ErrorContext(ctx, "push failed: actor", "error", err)
 			return
 		}
 		message = actorMessage(&actor, job.nType, job.eventID)
 	}
 	payload, err := json.Marshal(message)
 	if err != nil {
-		log.Error("push failed: payload", "error", err)
+		log.ErrorContext(ctx, "push failed: payload", "error", err)
 		return
 	}
 
@@ -174,12 +175,12 @@ func (s *pushService) deliver(job pushJob) {
 		opt = webpush.Options{TTL: 30 * time.Minute, Urgent: true}
 	}
 	for _, sub := range subs {
-		err := s.sender.Send(context.Background(), webpush.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, payload, opt)
+		err := s.sender.Send(ctx, webpush.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, payload, opt)
 		if errors.Is(err, webpush.ErrGone) {
-			err = s.pushRepo.Delete(sub.UserID, sub.Endpoint)
+			err = s.pushRepo.Delete(ctx, sub.UserID, sub.Endpoint)
 		}
 		if err != nil {
-			log.Warn("push failed", "subscription_id", sub.ID, "error", err)
+			log.WarnContext(ctx, "push failed", "subscription_id", sub.ID, "error", err)
 		}
 	}
 }
@@ -233,10 +234,10 @@ func formatEventTime(start, end, now time.Time) string {
 	return day + " " + start.Format("15:04")
 }
 
-func (s *pushService) GetSettings(userID string) (*dto.NotificationSettingsResponse, error) {
-	u, err := s.userRepo.FindByUserId(userID)
+func (s *pushService) GetSettings(ctx context.Context, userID string) (*dto.NotificationSettingsResponse, error) {
+	u, err := s.userRepo.FindByUserId(ctx, userID)
 	if err != nil {
-		slog.Error("failed to fetch notification settings", "user_id", userID, "error", err)
+		slog.ErrorContext(ctx, "failed to fetch notification settings", "user_id", userID, "error", err)
 		return nil, err
 	}
 	res := &dto.NotificationSettingsResponse{Orbit: u.PushOrbit, Reaction: u.PushReaction, Reminder: u.PushReminder}
@@ -246,7 +247,7 @@ func (s *pushService) GetSettings(userID string) (*dto.NotificationSettingsRespo
 	return res, nil
 }
 
-func (s *pushService) UpdateSettings(userID string, req *dto.UpdateNotificationSettingsRequest) error {
+func (s *pushService) UpdateSettings(ctx context.Context, userID string, req *dto.UpdateNotificationSettingsRequest) error {
 	columns := map[string]any{}
 	for column, value := range map[string]*bool{
 		"push_orbit":    req.Orbit,
@@ -260,31 +261,31 @@ func (s *pushService) UpdateSettings(userID string, req *dto.UpdateNotificationS
 	if len(columns) == 0 {
 		return nil
 	}
-	if err := s.userRepo.UpdatePushSettings(userID, columns); err != nil {
-		slog.Error("failed to update notification settings", "user_id", userID, "error", err)
+	if err := s.userRepo.UpdatePushSettings(ctx, userID, columns); err != nil {
+		slog.ErrorContext(ctx, "failed to update notification settings", "user_id", userID, "error", err)
 		return err
 	}
 	return nil
 }
 
-func (s *pushService) Subscribe(userID string, req *dto.SavePushSubscriptionRequest) error {
+func (s *pushService) Subscribe(ctx context.Context, userID string, req *dto.SavePushSubscriptionRequest) error {
 	sub := webpush.Subscription{Endpoint: req.Endpoint, P256dh: req.Keys.P256dh, Auth: req.Keys.Auth}
 	if err := sub.Validate(); err != nil {
-		slog.Warn("rejected push subscription", "user_id", userID, "error", err)
-		return ErrInvalidPushSubscription
+		slog.WarnContext(ctx, "rejected push subscription", "user_id", userID, "error", err)
+		return errcode.PushUnsupported
 	}
-	if err := s.pushRepo.Save(&model.PushSubscription{
+	if err := s.pushRepo.Save(ctx, &model.PushSubscription{
 		UserID: userID, Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth,
 	}); err != nil {
-		slog.Error("failed to save push subscription", "user_id", userID, "error", err)
+		slog.ErrorContext(ctx, "failed to save push subscription", "user_id", userID, "error", err)
 		return err
 	}
 	return nil
 }
 
-func (s *pushService) Unsubscribe(userID, endpoint string) error {
-	if err := s.pushRepo.Delete(userID, endpoint); err != nil {
-		slog.Error("failed to delete push subscription", "user_id", userID, "error", err)
+func (s *pushService) Unsubscribe(ctx context.Context, userID, endpoint string) error {
+	if err := s.pushRepo.Delete(ctx, userID, endpoint); err != nil {
+		slog.ErrorContext(ctx, "failed to delete push subscription", "user_id", userID, "error", err)
 		return err
 	}
 	return nil

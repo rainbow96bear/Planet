@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { errorText, faultRef } from '$lib/api/client';
 	import { getNotifications, markAllRead } from '$lib/api/notification';
 	import { mayHaveMore } from '$lib/api/page';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
 	import type { Notification } from '$lib/types/notification';
 	import { timeAgo, toDateInput } from '$lib/utils/date';
+	import type { ErrorRef } from '$lib/utils/errorRef';
 	import { formatEventWhen } from '$lib/utils/reminder';
 	import { formatTimeRange } from '$lib/utils/schedule';
 	import Avatar from './Avatar.svelte';
+	import ErrorNumber from './ErrorNumber.svelte';
 	import Icon from './Icon.svelte';
 	import MoreButton from './MoreButton.svelte';
 
@@ -35,6 +38,7 @@
 	let notifications = $state<Notification[]>([]);
 	let hasMore = $state(false);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
+	let failedRef = $state<ErrorRef>();
 	let filter = $state<(typeof FILTERS)[number]['value']>('all');
 	let actionError = $state('');
 
@@ -54,8 +58,9 @@
 			hasMore = mayHaveMore(notifications);
 			status = 'ready';
 			refreshUnread();
-		} catch {
+		} catch (e) {
 			status = 'error';
+			failedRef = faultRef(e);
 		}
 	}
 	onMount(load);
@@ -74,10 +79,10 @@
 		unread.count = 0;
 		try {
 			await markAllRead();
-		} catch {
+		} catch (e) {
 			notifications = previous;
 			unread.count = previousCount;
-			actionError = '읽음으로 바꾸지 못했습니다.';
+			actionError = errorText(e, '읽음으로 바꾸지 못했습니다.');
 		}
 	}
 </script>
@@ -99,6 +104,7 @@
 {:else if status === 'error'}
 	<div class="empty">
 		<strong>알림을 불러오지 못했습니다</strong>
+		<ErrorNumber of={failedRef} />
 		<button class="btn" onclick={load}>다시 시도</button>
 	</div>
 {:else if filtered.length === 0}

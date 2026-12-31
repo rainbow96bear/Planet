@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"planet/internal/model"
 
 	"gorm.io/gorm"
@@ -8,10 +9,10 @@ import (
 )
 
 type ReactionRepository interface {
-	Upsert(tx *gorm.DB, reaction *model.Reaction) error
-	Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error
-	Summarize(eventID, viewerID string) (*ReactionSummary, error)
-	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
+	Upsert(ctx context.Context, tx *gorm.DB, reaction *model.Reaction) error
+	Delete(ctx context.Context, tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error
+	Summarize(ctx context.Context, eventID, viewerID string) (*ReactionSummary, error)
+	DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error
 }
 
 // ReactionSummary는 한 일정의 반응 수와 viewer가 누른 반응이다.
@@ -30,23 +31,23 @@ func NewReactionRepository(db *gorm.DB) ReactionRepository {
 	return &reactionRepository{db: db}
 }
 
-func (r *reactionRepository) getDB(tx *gorm.DB) *gorm.DB {
+func (r *reactionRepository) getDB(ctx context.Context, tx *gorm.DB) *gorm.DB {
 	if tx != nil {
 		return tx
 	}
-	return r.db
+	return r.db.WithContext(ctx)
 }
 
-func (r *reactionRepository) Upsert(tx *gorm.DB, reaction *model.Reaction) error {
-	return r.getDB(tx).
+func (r *reactionRepository) Upsert(ctx context.Context, tx *gorm.DB, reaction *model.Reaction) error {
+	return r.getDB(ctx, tx).
 		Clauses(clause.OnConflict{DoNothing: true}).
 		Create(reaction).Error
 }
 
-func (r *reactionRepository) Summarize(eventID, viewerID string) (*ReactionSummary, error) {
+func (r *reactionRepository) Summarize(ctx context.Context, eventID, viewerID string) (*ReactionSummary, error) {
 	viewer := nullableID(viewerID)
 	var summary ReactionSummary
-	err := r.db.Model(&model.Reaction{}).
+	err := r.db.WithContext(ctx).Model(&model.Reaction{}).
 		Select(`
 			COUNT(*) FILTER (WHERE type = 'like')                            AS like_count,
 			COUNT(*) FILTER (WHERE type = 'cheer')                           AS cheer_count,
@@ -58,14 +59,14 @@ func (r *reactionRepository) Summarize(eventID, viewerID string) (*ReactionSumma
 	return &summary, err
 }
 
-func (r *reactionRepository) Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error {
-	return r.getDB(tx).
+func (r *reactionRepository) Delete(ctx context.Context, tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error {
+	return r.getDB(ctx, tx).
 		Where("event_id = ? AND user_id = ? AND type = ?", eventID, userID, reactionType).
 		Delete(&model.Reaction{}).Error
 }
 
-func (r *reactionRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
-	return r.getDB(tx).
+func (r *reactionRepository) DeleteByEventIDs(ctx context.Context, tx *gorm.DB, eventIDs []string) error {
+	return r.getDB(ctx, tx).
 		Where("event_id IN ?", eventIDs).
 		Delete(&model.Reaction{}).Error
 }
