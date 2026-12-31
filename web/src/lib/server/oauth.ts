@@ -7,6 +7,7 @@ import {
 } from '$env/static/private';
 import { redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { setSessionCookies } from './fetchWithRefresh';
+import { takeNext } from './loginNext';
 
 export type Provider = 'kakao' | 'naver';
 
@@ -83,5 +84,5 @@ export async function handleOAuthCallback(
 	}
 
 	setSessionCookies(cookies, data);
-	redirect(302, '/');
+	redirect(302, takeNext(cookies));
 }

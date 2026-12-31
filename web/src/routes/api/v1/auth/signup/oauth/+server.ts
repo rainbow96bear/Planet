@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { GO_API_URL } from '$env/static/private';
 import { setSessionCookies } from '$lib/server/fetchWithRefresh';
+import { takeNext } from '$lib/server/loginNext';
 
 export const POST: RequestHandler = async ({ request, fetch, cookies }) => {
 	const tempToken = cookies.get('temp_token');
@@ -21,5 +22,5 @@ export const POST: RequestHandler = async ({ request, fetch, cookies }) => {
 
 	cookies.delete('temp_token', { path: '/' });
 	setSessionCookies(cookies, data);
-	return new Response(null, { status: 204 });
+	return json({ next: takeNext(cookies) });
 };

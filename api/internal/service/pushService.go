@@ -31,7 +31,8 @@ type PushMessage struct {
 // Pusher는 다른 서비스가 알림을 보낼 때 쓴다. 요청 처리를 늦추지 않도록 바로 돌아온다.
 type Pusher interface {
 	// PushFrom은 다른 사람의 행동(Orbit, 반응)을 알린다.
-	PushFrom(receiverID, actorID string, nType model.NotificationType)
+	// eventID는 일정에 대한 행동일 때만 있다.
+	PushFrom(receiverID, actorID string, nType model.NotificationType, eventID string)
 	// PushReminder는 내 일정이 곧 시작함을 알린다.
 	PushReminder(event *model.Event, now time.Time)
 }
@@ -56,6 +57,7 @@ type pushJob struct {
 	receiverID string
 	nType      model.NotificationType
 	actorID    string      // 다른 사람의 행동일 때
+	eventID    string      // 일정에 대한 행동일 때
 	message    PushMessage // 일정 알림일 때
 }
 
@@ -101,8 +103,8 @@ func (s *pushService) Close(ctx context.Context) {
 	}
 }
 
-func (s *pushService) PushFrom(receiverID, actorID string, nType model.NotificationType) {
-	s.enqueue(pushJob{receiverID: receiverID, actorID: actorID, nType: nType})
+func (s *pushService) PushFrom(receiverID, actorID string, nType model.NotificationType, eventID string) {
+	s.enqueue(pushJob{receiverID: receiverID, actorID: actorID, nType: nType, eventID: eventID})
 }
 
 func (s *pushService) PushReminder(event *model.Event, now time.Time) {
@@ -158,7 +160,7 @@ func (s *pushService) deliver(job pushJob) {
 			log.Error("push failed: actor", "error", err)
 			return
 		}
-		message = actorMessage(&actor, job.nType)
+		message = actorMessage(&actor, job.nType, job.eventID)
 	}
 	payload, err := json.Marshal(message)
 	if err != nil {
@@ -193,7 +195,7 @@ func wantsPush(u *model.User, nType model.NotificationType) bool {
 	}
 }
 
-func actorMessage(actor *model.User, nType model.NotificationType) PushMessage {
+func actorMessage(actor *model.User, nType model.NotificationType, eventID string) PushMessage {
 	m := PushMessage{
 		Title: actor.Nickname,
 		URL:   "/@" + actor.Username,
@@ -207,7 +209,7 @@ func actorMessage(actor *model.User, nType model.NotificationType) PushMessage {
 	case model.NotificationTypeOrbitEntered:
 		m.Body = "나를 Orbit했습니다"
 	case model.NotificationTypeReaction:
-		m.Body, m.URL = "내 일정에 반응했습니다", "/notifications"
+		m.Body, m.URL = "내 일정에 반응했습니다", "/events/"+eventID
 	}
 	return m
 }

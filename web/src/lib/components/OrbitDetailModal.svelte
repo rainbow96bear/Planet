@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { OrbitEvent } from '$lib/types/event';
 	import { dedupeParticipants } from '$lib/utils/orbit';
 	import { formatTimeRange } from '$lib/utils/schedule';
 	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
 	import Modal from './Modal.svelte';
 
 	let {
@@ -39,11 +41,14 @@
 	<ul class="list">
 		{#each events as event (event.id)}
 			<li>
-				<Avatar name={event.nickname} src={event.profile_image} size={36} />
-				<span class="person-text">
-					<span>{event.title}</span>
-					<span>{formatTimeRange(event.start_at, event.end_at)} · {event.nickname}</span>
-				</span>
+				<a class="event" href={resolve('/(app)/events/[id]', { id: event.id })}>
+					<Avatar name={event.nickname} src={event.profile_image} size={36} />
+					<span class="person-text">
+						<span>{event.title}</span>
+						<span>{formatTimeRange(event.start_at, event.end_at)} · {event.nickname}</span>
+					</span>
+					<Icon name="right" size={18} />
+				</a>
 			</li>
 		{/each}
 	</ul>
@@ -63,11 +68,17 @@
 	ul {
 		margin: var(--space-sm) 0 var(--space-lg);
 	}
-	li {
+	.event {
 		display: flex;
 		align-items: center;
 		gap: var(--space-sm);
 		padding: var(--space-xs) var(--space-sm);
+	}
+	.event:hover {
+		background: var(--surface-hover);
+	}
+	.event .person-text {
+		flex: 1;
 	}
 	.chart {
 		display: flex;

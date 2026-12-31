@@ -10,7 +10,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 
 // 화면을 그리는 정적 파일만 저장한다. 일정, 프로필 같은 응답은 기기에 남기지 않는다.
 const CACHE = `planet-${version}`;
-const ASSETS = [...build, ...files.filter((f) => f !== '/robots.txt')];
+const ASSETS = [...build, ...files.filter((f) => !['/robots.txt', '/og.png'].includes(f))];
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));

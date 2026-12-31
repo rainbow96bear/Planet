@@ -16,6 +16,8 @@ type EventRepository interface {
 	FindFollowing(tx *gorm.DB, event *model.Event) ([]*model.Event, error)
 	GetEventByID(eventId string) (*model.Event, error)
 	GetVisibleEvent(eventID, viewerID string) (*model.Event, error)
+	// HasCopy는 userID가 eventID를 내 일정에 추가해 두었는지 확인한다.
+	HasCopy(userID, eventID string) (bool, error)
 	GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error)
 	GetOrbitEventsByMonth(orbiterID string, year, month int) ([]*dto.OrbitEventResponse, error)
 	// ClaimDueReminders는 알릴 시각이 된 일정을 꺼내며 RemindAt을 비운다.
@@ -84,15 +86,21 @@ func (r *eventRepository) GetEventByID(eventId string) (*model.Event, error) {
 	return &event, nil
 }
 
-// GetVisibleEvent는 viewerID가 볼 수 있는 일정만 반환한다.
+// GetVisibleEvent는 viewerID가 볼 수 있는 일정을 작성자와 함께 반환한다.
 // 볼 수 없는 일정은 존재 여부를 알리지 않도록 없는 일정과 같은 오류(ErrRecordNotFound)를 준다.
 func (r *eventRepository) GetVisibleEvent(eventID, viewerID string) (*model.Event, error) {
 	var event model.Event
 	visible, viewer := visibleTo("events", viewerID)
-	if err := r.db.Where("id = ?", eventID).Where(visible, viewer).First(&event).Error; err != nil {
+	if err := r.db.Preload("User").Where("id = ?", eventID).Where(visible, viewer).First(&event).Error; err != nil {
 		return nil, err
 	}
 	return &event, nil
+}
+
+func (r *eventRepository) HasCopy(userID, eventID string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Event{}).Where("user_id = ? AND copied_from_id = ?", userID, eventID).Count(&count).Error
+	return count > 0, err
 }
 
 func (r *eventRepository) GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error) {

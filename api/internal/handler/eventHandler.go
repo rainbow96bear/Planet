@@ -11,6 +11,8 @@ import (
 
 type EventHandler interface {
 	CreateEvent(c *gin.Context)
+	GetEvent(c *gin.Context)
+	CopyEvent(c *gin.Context)
 	DeleteEvent(c *gin.Context)
 	UpdateEvent(c *gin.Context)
 	GetEventsByMonth(c *gin.Context)
@@ -47,6 +49,41 @@ func (h *eventHandler) CreateEvent(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, 201, event)
+}
+
+func (h *eventHandler) GetEvent(c *gin.Context) {
+	event, err := h.eventSvc.GetEvent(c.Param("event_id"), c.GetString("userID"))
+	if errors.Is(err, service.ErrEventNotFound) {
+		pkg.Fail(c, 404, err.Error())
+		return
+	}
+	if err != nil {
+		pkg.Fail(c, 500, "일정을 불러오지 못했습니다")
+		return
+	}
+	pkg.Success(c, 200, event)
+}
+
+func (h *eventHandler) CopyEvent(c *gin.Context) {
+	var req dto.CopyEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, 400, err.Error())
+		return
+	}
+	req.ID = c.Param("event_id")
+	req.UserID = c.GetString("userID")
+
+	err := h.eventSvc.CopyEvent(&req)
+	switch {
+	case errors.Is(err, service.ErrEventNotFound):
+		pkg.Fail(c, 404, err.Error())
+	case errors.Is(err, service.ErrCopyOwnEvent):
+		pkg.Fail(c, 400, err.Error())
+	case err != nil:
+		pkg.Fail(c, 500, "일정을 추가하지 못했습니다")
+	default:
+		c.Status(204)
+	}
 }
 
 func (h *eventHandler) DeleteEvent(c *gin.Context) {

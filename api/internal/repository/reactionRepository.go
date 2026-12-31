@@ -10,7 +10,16 @@ import (
 type ReactionRepository interface {
 	Upsert(tx *gorm.DB, reaction *model.Reaction) error
 	Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error
+	Summarize(eventID, viewerID string) (*ReactionSummary, error)
 	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
+}
+
+// ReactionSummary는 한 일정의 반응 수와 viewer가 누른 반응이다.
+type ReactionSummary struct {
+	LikeCount  int64
+	CheerCount int64
+	IsLiked    bool
+	IsCheered  bool
 }
 
 type reactionRepository struct {
@@ -32,6 +41,21 @@ func (r *reactionRepository) Upsert(tx *gorm.DB, reaction *model.Reaction) error
 	return r.getDB(tx).
 		Clauses(clause.OnConflict{DoNothing: true}).
 		Create(reaction).Error
+}
+
+func (r *reactionRepository) Summarize(eventID, viewerID string) (*ReactionSummary, error) {
+	viewer := nullableID(viewerID)
+	var summary ReactionSummary
+	err := r.db.Model(&model.Reaction{}).
+		Select(`
+			COUNT(*) FILTER (WHERE type = 'like')                            AS like_count,
+			COUNT(*) FILTER (WHERE type = 'cheer')                           AS cheer_count,
+			COALESCE(BOOL_OR(type = 'like'  AND user_id = ?), false) AS is_liked,
+			COALESCE(BOOL_OR(type = 'cheer' AND user_id = ?), false) AS is_cheered
+		`, viewer, viewer).
+		Where("event_id = ?", eventID).
+		Scan(&summary).Error
+	return &summary, err
 }
 
 func (r *reactionRepository) Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error {

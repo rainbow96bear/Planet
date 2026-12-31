@@ -107,8 +107,12 @@
 		loading = true;
 		try {
 			// 가입 요청 하나에 이미지까지 함께 전송 (multipart/form-data)
-			await createOAuthUser({ username, nickname, agreeTerms, agreePrivacy }, profileImageFile);
-			await goto(resolve('/'), { invalidateAll: true });
+			const { next } = await createOAuthUser(
+				{ username, nickname, agreeTerms, agreePrivacy },
+				profileImageFile
+			);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- 서버가 확인한 우리 사이트의 주소
+			await goto(next, { invalidateAll: true });
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) {
 				error = '로그인 정보가 만료됐습니다. 처음부터 다시 로그인해 주세요.';

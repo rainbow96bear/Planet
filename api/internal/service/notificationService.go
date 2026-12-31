@@ -66,6 +66,9 @@ func (s *notificationService) GetNotifications(receiverID string) ([]*dto.GetNot
 			IsRead:            n.IsRead,
 			CreatedAt:         n.CreatedAt,
 		}
+		if n.TargetType == model.NotificationTargetTypeEvent {
+			item.EventID = n.TargetID
+		}
 		if n.Type == model.NotificationTypeEventReminder {
 			event, err := s.eventRepo.GetEventByID(n.TargetID)
 			if err != nil {

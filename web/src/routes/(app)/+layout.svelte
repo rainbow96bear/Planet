@@ -8,6 +8,7 @@
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { push } from '$lib/state/push.svelte';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
+	import { loginPath } from '$lib/utils/login';
 
 	let { children } = $props();
 
@@ -88,7 +89,8 @@
 					>
 				</div>
 			{:else}
-				<a href={resolve('/login')} class="btn primary">로그인</a>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()로 만든 경로 -->
+				<a href={loginPath(path)} class="btn primary">로그인</a>
 			{/if}
 		</div>
 	</div>
