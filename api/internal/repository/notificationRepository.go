@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"database/sql"
+	"planet/internal/dto"
 	"planet/internal/model"
 
 	"gorm.io/gorm"
@@ -15,7 +17,8 @@ type NotificationRepository interface {
 	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
 	// DeleteBetween은 두 사람이 서로에게 만든 알림을 모두 지운다.
 	DeleteBetween(tx *gorm.DB, a, b string) error
-	FindByReceiverID(receiverID string) ([]*model.Notification, error)
+	// FindList는 보낸 사람과 일정까지 합쳐 화면에 보여줄 알림을 최신순으로 찾는다.
+	FindList(receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error)
 	CountUnread(receiverID string) (int64, error)
 	MarkAllAsRead(receiverID string) error
 }
@@ -77,14 +80,30 @@ func (r *notificationRepository) DeleteBetween(tx *gorm.DB, a, b string) error {
 		Delete(&model.Notification{}).Error
 }
 
-func (r *notificationRepository) FindByReceiverID(receiverID string) ([]*model.Notification, error) {
-	var notifications []*model.Notification
-	err := r.db.
-		Where("receiver_id = ?", receiverID).
-		Order("created_at DESC").
-		Limit(30).
-		Find(&notifications).Error
-	return notifications, err
+func (r *notificationRepository) FindList(receiverID string, page dto.PageQuery, limit int) ([]*dto.GetNotificationsResponse, error) {
+	// 내 일정에 대한 알림은 사람 대신 일정을 보여주므로 제목이 필요하다. 지운 일정의 알림은 뺀다.
+	mine := sql.Named("mine", []model.NotificationType{model.NotificationTypeEventReminder, model.NotificationTypeEventHidden})
+	reminder := sql.Named("reminder", model.NotificationTypeEventReminder)
+
+	result := []*dto.GetNotificationsResponse{}
+	err := newestFirst(r.db.
+		Table("notifications n").
+		Select(`
+			n.id, n.actor_id, n.type, n.is_read, n.created_at,
+			u.username      AS actor_username,
+			u.nickname      AS actor_nickname,
+			u.profile_image AS actor_profile_image,
+			CASE WHEN n.target_type = 'event' THEN n.target_id::text ELSE '' END AS event_id,
+			COALESCE(e.title, '') AS event_title,
+			CASE WHEN n.type = @reminder THEN e.start_at END AS event_start_at,
+			CASE WHEN n.type = @reminder THEN e.end_at END   AS event_end_at
+		`, reminder).
+		Joins("JOIN users u ON u.id = n.actor_id AND u.deleted_at IS NULL").
+		Joins("LEFT JOIN events e ON n.type IN @mine AND e.id = n.target_id AND e.deleted_at IS NULL", mine).
+		Where("n.receiver_id = ?", receiverID).
+		Where("n.type NOT IN @mine OR e.id IS NOT NULL", mine), "n", page, limit).
+		Scan(&result).Error
+	return result, err
 }
 
 func (r *notificationRepository) CountUnread(receiverID string) (int64, error) {

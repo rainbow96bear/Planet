@@ -31,7 +31,11 @@ func NewNotificationHandler(notificationSvc service.NotificationService, pushSvc
 func (h *notificationHandler) GetNotifications(c *gin.Context) {
 	userID := c.GetString("userID")
 
-	notifications, err := h.notificationSvc.GetNotifications(userID)
+	page, ok := bindPage(c)
+	if !ok {
+		return
+	}
+	notifications, err := h.notificationSvc.GetNotifications(userID, page)
 	if err != nil {
 		pkg.Fail(c, 500, "알림을 불러오지 못했습니다")
 		return
@@ -75,7 +79,7 @@ func (h *notificationHandler) GetSettings(c *gin.Context) {
 func (h *notificationHandler) UpdateSettings(c *gin.Context) {
 	var req dto.UpdateNotificationSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	if err := h.pushSvc.UpdateSettings(c.GetString("userID"), &req); err != nil {
@@ -88,7 +92,7 @@ func (h *notificationHandler) UpdateSettings(c *gin.Context) {
 func (h *notificationHandler) SavePushSubscription(c *gin.Context) {
 	var req dto.SavePushSubscriptionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	err := h.pushSvc.Subscribe(c.GetString("userID"), &req)
@@ -106,7 +110,7 @@ func (h *notificationHandler) SavePushSubscription(c *gin.Context) {
 func (h *notificationHandler) DeletePushSubscription(c *gin.Context) {
 	var req dto.DeletePushSubscriptionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	if err := h.pushSvc.Unsubscribe(c.GetString("userID"), req.Endpoint); err != nil {

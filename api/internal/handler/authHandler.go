@@ -44,11 +44,11 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
-		pkg.Fail(c, 400, "username은 4~20자여야 합니다")
+		pkg.Fail(c, 400, "아이디는 4~20자여야 합니다")
 		return
 	}
 	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
-		pkg.Fail(c, 400, "nickname은 2~20자여야 합니다")
+		pkg.Fail(c, 400, "닉네임은 2~20자여야 합니다")
 		return
 	}
 	if len(req.Password) < 8 || len(req.Password) > 72 {
@@ -85,11 +85,11 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
-		pkg.Fail(c, 400, "username은 4~20자여야 합니다")
+		pkg.Fail(c, 400, "아이디는 4~20자여야 합니다")
 		return
 	}
 	if n := utf8.RuneCountInString(req.Nickname); n < 2 || n > 20 {
-		pkg.Fail(c, 400, "nickname은 2~20자여야 합니다")
+		pkg.Fail(c, 400, "닉네임은 2~20자여야 합니다")
 		return
 	}
 
@@ -125,7 +125,7 @@ func failSignup(c *gin.Context, err error) {
 func (h *authHandler) CheckUsername(c *gin.Context) {
 	var req dto.CheckUsernameRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -141,7 +141,7 @@ func (h *authHandler) CheckUsername(c *gin.Context) {
 func (h *authHandler) Login(c *gin.Context) {
 	var req dto.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 
@@ -156,7 +156,7 @@ func (h *authHandler) Login(c *gin.Context) {
 func (h *authHandler) OauthLogin(c *gin.Context) {
 	var req dto.OauthLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 

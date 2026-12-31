@@ -201,7 +201,7 @@ func TestReminders(t *testing.T) {
 	}
 	expect(due(119*time.Minute), "[]")
 	expect(due(120*time.Minute), "[moved]")
-	if list, err := notifications.FindByReceiverID(me.ID); err != nil || len(list) != 2 {
+	if list, err := notifications.FindList(me.ID, dto.PageQuery{}, 30); err != nil || len(list) != 2 {
 		t.Errorf("notifications = %d, %v", len(list), err)
 	}
 
@@ -214,7 +214,7 @@ func TestReminders(t *testing.T) {
 	if err := eventSvc.DeleteEvent(&dto.DeleteEventRequest{ID: meeting, UserID: me.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := notifications.FindByReceiverID(me.ID); len(list) != 2 {
+	if list, _ := notifications.FindList(me.ID, dto.PageQuery{}, 30); len(list) != 2 {
 		t.Errorf("notifications after delete = %d", len(list))
 	}
 

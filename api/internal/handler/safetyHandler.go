@@ -60,7 +60,7 @@ func (h *safetyHandler) GetBlocked(c *gin.Context) {
 func (h *safetyHandler) CreateReport(c *gin.Context) {
 	var req dto.CreateReportRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, 400, "신고 내용을 확인해 주세요")
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.ReporterID = c.GetString("userID")

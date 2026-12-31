@@ -94,7 +94,7 @@ func main() {
 	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, blockRepo, notificationRepo, pushSvc)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
 	feedSvc := service.NewFeedService(db, feedRepo)
-	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo, eventRepo)
+	notificationSvc := service.NewNotificationService(notificationRepo)
 	reactionSvc := service.NewReactionService(db, reactionRepo, eventRepo, notificationRepo, pushSvc)
 	blockSvc := service.NewBlockService(db, userRepo, blockRepo, orbitRepo, notificationRepo)
 	reportSvc := service.NewReportService(reportRepo, userRepo, eventRepo)

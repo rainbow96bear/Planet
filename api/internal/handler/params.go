@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"planet/internal/dto"
 	"planet/internal/pkg"
 	"planet/internal/service"
 
@@ -24,4 +25,14 @@ func requireValidIDs(c *gin.Context) {
 			return
 		}
 	}
+}
+
+// bindPage는 목록을 어디부터 볼지 읽는다. 값이 잘못됐으면 응답을 쓰고 false를 반환한다.
+func bindPage(c *gin.Context) (dto.PageQuery, bool) {
+	var page dto.PageQuery
+	if err := c.ShouldBindQuery(&page); err != nil {
+		pkg.FailBinding(c, err)
+		return page, false
+	}
+	return page, true
 }

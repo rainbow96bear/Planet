@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, invalidate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { enterOrbit, leaveOrbit } from '$lib/api/user';
 	import Calendar from '$lib/components/Calendar.svelte';
@@ -24,6 +24,7 @@
 		errorMessage = '';
 		try {
 			orbitStatus = await action();
+			await invalidate('app:user'); // 사람 색은 내가 Orbit한 사람들로 나눈다
 			await calendar?.reload();
 		} catch (e) {
 			errorMessage = e instanceof Error ? e.message : '처리에 실패했습니다.';

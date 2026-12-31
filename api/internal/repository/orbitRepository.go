@@ -22,6 +22,10 @@ type OrbitRepository interface {
 	FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error)
 	// FindOrbiting은 orbiterID가 Orbit했거나 요청을 보낸 사람을 찾는다.
 	FindOrbiting(orbiterID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error)
+	// AcceptedAmong은 userIDs 중 orbiterID가 Orbit한 사람을 찾는다.
+	AcceptedAmong(orbiterID string, userIDs []string) (map[string]bool, error)
+	// OrbitingNicknames는 orbiterID가 Orbit한 사람의 닉네임을 먼저 Orbit한 순서로 준다.
+	OrbitingNicknames(orbiterID string, limit int) ([]string, error)
 	CountGravity(userID string) (int64, error)
 	CountOrbit(userID string) (int64, error)
 }
@@ -96,6 +100,30 @@ func (r *orbitRepository) findUsers(other, mine, userID string, status model.Orb
 		Limit(limit).
 		Scan(&result).Error
 	return result, err
+}
+
+func (r *orbitRepository) AcceptedAmong(orbiterID string, userIDs []string) (map[string]bool, error) {
+	var ids []string
+	err := r.db.Model(&model.Orbit{}).
+		Where("orbiter_id = ? AND orbited_id IN ? AND status = ?", orbiterID, userIDs, model.OrbitStatusAccepted).
+		Pluck("orbited_id", &ids).Error
+	found := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		found[id] = true
+	}
+	return found, err
+}
+
+func (r *orbitRepository) OrbitingNicknames(orbiterID string, limit int) ([]string, error) {
+	names := []string{}
+	err := r.db.
+		Table("orbits o").
+		Joins("JOIN users u ON u.id = o.orbited_id AND u.deleted_at IS NULL").
+		Where("o.orbiter_id = ? AND o.status = ?", orbiterID, model.OrbitStatusAccepted).
+		Order("o.created_at, o.id").
+		Limit(limit).
+		Pluck("u.nickname", &names).Error
+	return names, err
 }
 
 // CountGravity는 userID에게 이끌려온(=팔로우하는) 사람 수를 센다.

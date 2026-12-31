@@ -1,5 +1,5 @@
 import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
-import { personTone, type Tone } from './personTone';
+import type { Tone } from './personTone';
 import { formatTimeRange } from './schedule';
 
 // 달력 칸에 표시할 일정 하나
@@ -16,9 +16,10 @@ export interface DayItem {
 export function toDayItems(
 	events: CalendarEvent[],
 	orbitEvents: OrbitEvent[],
+	toneOf: (nickname: string) => Tone,
 	owner?: string
 ): DayItem[] {
-	const tone = owner === undefined ? 'self' : personTone(owner);
+	const tone = owner === undefined ? 'self' : toneOf(owner);
 	return [
 		...events.map((e) => ({
 			id: e.id,
@@ -30,7 +31,7 @@ export function toDayItems(
 		...orbitEvents.map((e) => ({
 			id: e.id,
 			title: e.title,
-			tone: personTone(e.nickname),
+			tone: toneOf(e.nickname),
 			done: false,
 			detail: `${formatTimeRange(e.start_at, e.end_at)} ${e.title} · ${e.nickname}`
 		}))

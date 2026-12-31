@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { getNotifications, markAllRead } from '$lib/api/notification';
+	import { mayHaveMore } from '$lib/api/page';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
 	import type { Notification } from '$lib/types/notification';
 	import { timeAgo, toDateInput } from '$lib/utils/date';
@@ -9,6 +10,7 @@
 	import { formatTimeRange } from '$lib/utils/schedule';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import MoreButton from './MoreButton.svelte';
 
 	let { onNavigate }: { onNavigate?: () => void } = $props();
 
@@ -31,6 +33,7 @@
 	};
 
 	let notifications = $state<Notification[]>([]);
+	let hasMore = $state(false);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
 	let filter = $state<(typeof FILTERS)[number]['value']>('all');
 	let actionError = $state('');
@@ -48,6 +51,7 @@
 		status = 'loading';
 		try {
 			notifications = await getNotifications();
+			hasMore = mayHaveMore(notifications);
 			status = 'ready';
 			refreshUnread();
 		} catch {
@@ -55,6 +59,12 @@
 		}
 	}
 	onMount(load);
+
+	async function loadMore() {
+		const older = await getNotifications(notifications[notifications.length - 1]);
+		notifications = [...notifications, ...older];
+		hasMore = mayHaveMore(older);
+	}
 
 	async function handleMarkAll() {
 		const previous = notifications;
@@ -93,8 +103,10 @@
 	</div>
 {:else if filtered.length === 0}
 	<div class="empty">
-		<strong>알림이 없습니다</strong>
-		<span class="hint">일정 알림이나 Orbit 요청, 반응이 오면 여기에 표시됩니다.</span>
+		<strong>{hasMore ? '최근 알림에는 없습니다' : '알림이 없습니다'}</strong>
+		{#if !hasMore}
+			<span class="hint">일정 알림이나 Orbit 요청, 반응이 오면 여기에 표시됩니다.</span>
+		{/if}
 	</div>
 {:else}
 	<ul class="items">
@@ -144,6 +156,7 @@
 		{/each}
 	</ul>
 {/if}
+{#if status === 'ready' && hasMore}<MoreButton onLoad={loadMore} />{/if}
 
 <style>
 	.toolbar {

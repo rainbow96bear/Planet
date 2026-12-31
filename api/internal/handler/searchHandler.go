@@ -25,7 +25,7 @@ func NewSearchHandler(searchSvc service.SearchService) SearchHandler {
 func (h *searchHandler) SearchUsers(c *gin.Context) {
 	var req dto.SearchUsersRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 

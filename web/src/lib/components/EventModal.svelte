@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ApiError, reasonOr } from '$lib/api/client';
+	import { reasonOr } from '$lib/api/client';
 	import { createEvent, updateEvent } from '$lib/api/event';
 	import { push } from '$lib/state/push.svelte';
 	import type { CalendarEvent, EventScope, RepeatFreq, Visibility } from '$lib/types/event';
@@ -164,11 +164,7 @@
 				onSaved(await createEvent({ ...body, repeat }), !!repeat);
 			}
 		} catch (e) {
-			// 400은 입력을 고치면 되는 오류다. 예: 종료일까지 반복할 날이 없음
-			error =
-				freq && e instanceof ApiError && e.status === 400
-					? e.message
-					: reasonOr(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+			error = reasonOr(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = null;
 		}
 	}

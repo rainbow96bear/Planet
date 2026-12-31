@@ -22,6 +22,12 @@ export interface UserProfile {
 	orbit_approval: boolean;
 }
 
+// 로그인한 본인
+export interface Me extends UserProfile {
+	// 내가 Orbit한 사람. 먼저 Orbit한 순서다.
+	orbit_nicknames: string[];
+}
+
 export interface ProfileDetail extends UserProfile {
 	is_owner: boolean;
 	orbit_status: OrbitStatus;

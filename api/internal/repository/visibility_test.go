@@ -96,7 +96,7 @@ func TestVisibility(t *testing.T) {
 				}
 			}
 
-			explore, err := feeds.FindExploreFeed(viewer, 20)
+			explore, err := feeds.FindExploreFeed(viewer, dto.PageQuery{}, 20)
 			check(t, "explore", feedTitles(explore), err, public)
 
 			if viewer == "" {
@@ -109,7 +109,7 @@ func TestVisibility(t *testing.T) {
 			}
 			check(t, "orbit calendar", titles, err, tt.orbit)
 
-			feed, err := feeds.FindFeed(viewer, 20)
+			feed, err := feeds.FindFeed(viewer, dto.PageQuery{}, 20)
 			check(t, "feed", feedTitles(feed), err, tt.orbit)
 		})
 	}

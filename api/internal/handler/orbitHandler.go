@@ -67,7 +67,7 @@ func (h *orbitHandler) GetOrbiting(c *gin.Context) { listOrbitUsers(c, h.orbitSv
 func listOrbitUsers(c *gin.Context, find func(*dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error)) {
 	var req dto.GetOrbitUsersRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		pkg.Fail(c, 400, err.Error())
+		pkg.FailBinding(c, err)
 		return
 	}
 	req.UserID = c.GetString("userID")
