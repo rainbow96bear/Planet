@@ -1,4 +1,10 @@
-import type { CalendarEvent, EventBody, OrbitEvent } from '$lib/types/event';
+import type {
+	CalendarEvent,
+	EventBody,
+	EventRepeat,
+	EventScope,
+	OrbitEvent
+} from '$lib/types/event';
 import { request } from './client';
 
 export const getEventsByMonth = (userid: string, year: number, month: number) =>
@@ -8,13 +14,14 @@ export const getEventsByMonth = (userid: string, year: number, month: number) =>
 export const getOrbitEventsByMonth = (year: number, month: number) =>
 	request<OrbitEvent[]>(`/me/orbit-events?year=${year}&month=${month}`);
 
-export const createEvent = (body: EventBody) =>
+export const createEvent = (body: EventBody & { repeat?: EventRepeat }) =>
 	request<CalendarEvent>('/events', { method: 'POST', json: body });
 
-export const updateEvent = (id: string, body: EventBody) =>
-	request<CalendarEvent>(`/events/${id}`, { method: 'PATCH', json: body });
+export const updateEvent = (id: string, body: EventBody, scope: EventScope) =>
+	request<CalendarEvent>(`/events/${id}?scope=${scope}`, { method: 'PATCH', json: body });
 
-export const deleteEvent = (id: string) => request(`/events/${id}`, { method: 'DELETE' });
+export const deleteEvent = (id: string, scope: EventScope) =>
+	request(`/events/${id}?scope=${scope}`, { method: 'DELETE' });
 
 export const setEventCompletion = (id: string, isCompleted: boolean) =>
 	request(`/events/${id}/completion`, { method: 'PUT', json: { is_completed: isCompleted } });

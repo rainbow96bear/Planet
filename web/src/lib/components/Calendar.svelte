@@ -6,7 +6,7 @@
 		getOrbitEventsByMonth,
 		setEventCompletion
 	} from '$lib/api/event';
-	import type { CalendarEvent, OrbitEvent, OrbitLaneItem } from '$lib/types/event';
+	import type { CalendarEvent, EventScope, OrbitEvent, OrbitLaneItem } from '$lib/types/event';
 	import { install } from '$lib/state/install.svelte';
 	import { isSameDay, shiftDate } from '$lib/utils/date';
 	import { onResume } from '$lib/utils/resume';
@@ -142,17 +142,19 @@
 		}
 	}
 
-	async function handleSaved(event: CalendarEvent) {
+	async function handleSaved(event: CalendarEvent, many: boolean) {
 		if (!modal?.event) install.markReady();
 		modal = null;
 		events = [...events.filter((e) => e.id !== event.id), event];
 		await select(new Date(event.start_at));
+		if (many) await reload();
 	}
 
-	async function handleDelete(event: CalendarEvent) {
-		await deleteEvent(event.id);
+	async function handleDelete(event: CalendarEvent, scope: EventScope) {
+		await deleteEvent(event.id, scope);
 		events = events.filter((e) => e.id !== event.id);
 		modal = null;
+		if (scope === 'following') await reload();
 	}
 
 	function minuteRange(e: OrbitEvent) {

@@ -35,7 +35,7 @@
 	<span class="hint">
 		{formatTimeRange(event.start_at, event.end_at)}{isOwner
 			? ` · ${visibilityLabel(event.visibility)}`
-			: ''}
+			: ''}{event.series_id ? ' · 반복' : ''}
 	</span>
 {/snippet}
 

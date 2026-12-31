@@ -10,7 +10,7 @@ import (
 type FeedRepository interface {
 	Create(tx *gorm.DB, feed *model.Feed) error
 	DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID string, feedType model.FeedType) error
-	DeleteByEventID(tx *gorm.DB, eventID string) error
+	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
 	FindFeed(userID string, limit int) ([]*dto.GetFeedResponse, error)
 	FindExploreFeed(userID string, limit int) ([]*dto.GetFeedResponse, error)
 }
@@ -40,9 +40,9 @@ func (r *feedRepository) DeleteByActorAndEvent(tx *gorm.DB, actorID, eventID str
 		Delete(&model.Feed{}).Error
 }
 
-func (r *feedRepository) DeleteByEventID(tx *gorm.DB, eventID string) error {
+func (r *feedRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
 	return r.getDB(tx).
-		Where("event_id = ?", eventID).
+		Where("event_id IN ?", eventIDs).
 		Delete(&model.Feed{}).Error
 }
 

@@ -10,7 +10,7 @@ import (
 type ReactionRepository interface {
 	Upsert(tx *gorm.DB, reaction *model.Reaction) error
 	Delete(tx *gorm.DB, eventID, userID string, reactionType model.ReactionType) error
-	DeleteByEventID(tx *gorm.DB, eventID string) error
+	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
 }
 
 type reactionRepository struct {
@@ -40,8 +40,8 @@ func (r *reactionRepository) Delete(tx *gorm.DB, eventID, userID string, reactio
 		Delete(&model.Reaction{}).Error
 }
 
-func (r *reactionRepository) DeleteByEventID(tx *gorm.DB, eventID string) error {
+func (r *reactionRepository) DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error {
 	return r.getDB(tx).
-		Where("event_id = ?", eventID).
+		Where("event_id IN ?", eventIDs).
 		Delete(&model.Reaction{}).Error
 }

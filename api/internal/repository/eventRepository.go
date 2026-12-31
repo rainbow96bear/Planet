@@ -9,9 +9,11 @@ import (
 )
 
 type EventRepository interface {
-	CreateEvent(tx *gorm.DB, event *model.Event) error
-	DeleteEvent(tx *gorm.DB, eventId string) error
+	CreateEvents(tx *gorm.DB, events []*model.Event) error
+	DeleteEvents(tx *gorm.DB, eventIDs []string) error
 	UpdateEvent(tx *gorm.DB, event *model.Event) error
+	// FindFollowing은 같은 반복 일정에서 event와 그 이후를 시간 순서로 찾는다.
+	FindFollowing(tx *gorm.DB, event *model.Event) ([]*model.Event, error)
 	GetEventByID(eventId string) (*model.Event, error)
 	GetVisibleEvent(eventID, viewerID string) (*model.Event, error)
 	GetEventsByMonth(userid string, year, month int, viewerID string) ([]*model.Event, error)
@@ -48,8 +50,17 @@ func (r *eventRepository) getDB(tx *gorm.DB) *gorm.DB {
 	return r.db
 }
 
-func (r *eventRepository) CreateEvent(tx *gorm.DB, event *model.Event) error {
-	return r.getDB(tx).Create(event).Error
+func (r *eventRepository) CreateEvents(tx *gorm.DB, events []*model.Event) error {
+	return r.getDB(tx).CreateInBatches(events, 100).Error
+}
+
+func (r *eventRepository) FindFollowing(tx *gorm.DB, event *model.Event) ([]*model.Event, error) {
+	var events []*model.Event
+	err := r.getDB(tx).
+		Where("series_id = ? AND user_id = ? AND start_at >= ?", event.SeriesID, event.UserID, event.StartAt).
+		Order("start_at ASC").
+		Find(&events).Error
+	return events, err
 }
 
 // UpdateEvent는 사용자가 화면에서 고치는 값과 알림 시각만 갱신한다.
@@ -61,8 +72,8 @@ func (r *eventRepository) UpdateEvent(tx *gorm.DB, event *model.Event) error {
 		Updates(event).Error
 }
 
-func (r *eventRepository) DeleteEvent(tx *gorm.DB, eventId string) error {
-	return r.getDB(tx).Where("id = ?", eventId).Delete(&model.Event{}).Error
+func (r *eventRepository) DeleteEvents(tx *gorm.DB, eventIDs []string) error {
+	return r.getDB(tx).Where("id IN ?", eventIDs).Delete(&model.Event{}).Error
 }
 
 func (r *eventRepository) GetEventByID(eventId string) (*model.Event, error) {
