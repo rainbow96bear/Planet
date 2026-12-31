@@ -1,22 +1,19 @@
 <script lang="ts">
-	import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
-	import { formatDay, getWeekDates, isSameDay } from '$lib/utils/date';
+	import { toDots, type DayItem } from '$lib/utils/calendar';
+	import { formatDay, getWeekDates, isSameDay, WEEKDAYS } from '$lib/utils/date';
 
 	let {
 		today,
 		selected,
-		eventsOn,
-		orbitEventsOn,
+		itemsOn,
 		onSelect
 	}: {
 		today: Date;
 		selected: Date;
-		eventsOn: (d: Date) => CalendarEvent[];
-		orbitEventsOn: (d: Date) => OrbitEvent[];
+		itemsOn: (d: Date) => DayItem[];
 		onSelect: (d: Date) => void;
 	} = $props();
 
-	const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 	const dates = $derived(getWeekDates(selected));
 </script>
 
@@ -25,7 +22,7 @@
 		<button
 			class={{ selected: isSameDay(d, selected), today: isSameDay(d, today) }}
 			aria-pressed={isSameDay(d, selected)}
-			aria-label={formatDay(d)}
+			aria-label="{formatDay(d)}, 일정 {itemsOn(d).length}개"
 			onclick={() => onSelect(d)}
 		>
 			<span class={['dow', { sun: d.getDay() === 0, sat: d.getDay() === 6 }]}
@@ -33,8 +30,7 @@
 			>
 			<span class="num">{d.getDate()}</span>
 			<span class="dots">
-				{#if eventsOn(d).length > 0}<i class="mine"></i>{/if}
-				{#if orbitEventsOn(d).length > 0}<i class="orbit"></i>{/if}
+				{#each toDots(itemsOn(d), 3) as tone (tone)}<i class="tone-{tone}"></i>{/each}
 			</span>
 		</button>
 	{/each}
@@ -63,10 +59,10 @@
 		font-size: 0.75rem;
 	}
 	.sun {
-		color: var(--danger-text);
+		color: var(--sunday);
 	}
 	.sat {
-		color: var(--planet-primary-text);
+		color: var(--saturday);
 	}
 	.num {
 		display: flex;
@@ -89,12 +85,7 @@
 	.dots i {
 		width: 6px;
 		height: 6px;
+		background: var(--tone-dot);
 		border-radius: 50%;
-	}
-	.mine {
-		background: var(--planet-primary);
-	}
-	.orbit {
-		background: var(--text-secondary);
 	}
 </style>

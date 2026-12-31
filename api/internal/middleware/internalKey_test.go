@@ -13,7 +13,7 @@ func TestRequireInternalKey(t *testing.T) {
 	r := gin.New()
 	r.GET("/", RequireInternalKey("secret"), func(c *gin.Context) { c.Status(http.StatusOK) })
 
-	for key, want := range map[string]int{"secret": 200, "": 403, "secre": 403, "Secret": 403} {
+	for key, want := range map[string]int{"secret": 200, "": 503, "secre": 503, "Secret": 503} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if key != "" {
 			req.Header.Set(InternalKeyHeader, key)

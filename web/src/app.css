@@ -9,11 +9,36 @@
 	/* 흰 바탕의 글자용. 기본 청록은 밝아서 글자로 쓰면 읽기 어렵다. */
 	--planet-primary-text: #1c766e;
 
-	--planet-secondary: #e96a5a;
-	--planet-secondary-rgb: 233, 106, 90;
-	--planet-highlight: #f5c84b;
-	--planet-highlight-rgb: 245, 200, 75;
-	--planet-highlight-text: #b88708;
+	/* 흰 바탕에서 켜짐 · 완료를 알리는 작은 요소용. 기본 민트는 밝아서 흰색과 구분하기 어렵다. */
+	--planet-primary-strong: #2b978d;
+
+	/* 사람마다 다른 색. 로고의 위성 색에서 가져왔고 utils/personTone이 이름으로 고른다.
+	   점과 선은 dot, 배경은 bg, 그 위의 글자는 text를 쓴다. 민트는 나를 뜻한다. */
+	--tone-self-dot: var(--planet-primary);
+	--tone-self-bg: #dff4f2;
+	--tone-self-text: #1b655e;
+	--tone-coral-dot: #f0705d;
+	--tone-coral-bg: #fdecea;
+	--tone-coral-text: #9c3a2c;
+	--tone-lavender-dot: #9a96d6;
+	--tone-lavender-bg: #eeedf9;
+	--tone-lavender-text: #4f4a94;
+	--tone-amber-dot: #eab93c;
+	--tone-amber-bg: #fdf3d7;
+	--tone-amber-text: #7a5700;
+	--tone-blue-dot: #6c9bd2;
+	--tone-blue-bg: #e6eff9;
+	--tone-blue-text: #2f5a8f;
+	--tone-rose-dot: #d981ab;
+	--tone-rose-bg: #fbeaf2;
+	--tone-rose-text: #8f3a66;
+	--tone-olive-dot: #a3b560;
+	--tone-olive-bg: #eef3e1;
+	--tone-olive-text: #55661f;
+
+	/* 달력의 주말 */
+	--sunday: #c62828;
+	--saturday: #3a6cb8;
 
 	/* ==========================
      Surface
@@ -45,6 +70,8 @@
 	--border: #e3e7ec;
 	--border-subtle: #eef2f6;
 	--border-strong: #c7ced8;
+	/* 입력칸처럼 경계를 알아봐야 하는 곳 (배경과 3:1 이상) */
+	--border-input: #8592a5;
 
 	/* ==========================
      Spacing
@@ -59,16 +86,11 @@
 	--space-2xl: 32px;
 	--space-3xl: 40px;
 	--space-4xl: 48px;
-	--space-5xl: 64px;
 
 	/* ==========================
      Semantic
   ========================== */
 
-	--success: #22c55e;
-	--success-rgb: 34, 197, 94;
-	--warning: #f59e0b;
-	--danger: #ef4444;
 	--danger-text: #c62828;
 	--danger-rgb: 239, 68, 68;
 
@@ -78,15 +100,14 @@
 
 	--radius-sm: 6px;
 	--radius-md: 10px;
-	--radius-lg: 16px;
-	--radius-xl: 24px;
+	--radius-lg: 14px;
+	--radius-xl: 24px; /* 휴대폰에서 아래에서 올라오는 창 */
 
 	/* ==========================
      Shadow
   ========================== */
 
 	--shadow-sm: 0 1px 2px rgba(34, 58, 94, 0.06);
-	--shadow-md: 0 2px 8px rgba(34, 58, 94, 0.08);
 	--shadow-lg: 0 8px 24px rgba(34, 58, 94, 0.1);
 	--shadow-xl: 0 12px 32px rgba(34, 58, 94, 0.16);
 
@@ -96,7 +117,6 @@
 
 	--transition-fast: 150ms ease-out;
 	--transition-normal: 220ms ease-out;
-	--transition-page: 500ms ease-out;
 
 	/* ==========================
      Z-Index
@@ -110,8 +130,10 @@
      Layout
   ========================== */
 
-	--page-wide: 1080px;
-	--page-narrow: 640px;
+	--page-wide: 1320px; /* 달력 */
+	--page-medium: 1040px; /* 본문 + 옆단 */
+	--page-narrow: 640px; /* 읽고 입력하는 한 단 */
+	--aside: 320px;
 	--header-height: 60px;
 	--tabbar-height: 0px;
 	--tap: 44px;
@@ -140,6 +162,7 @@ body {
 	font-size: 0.9375rem;
 	line-height: 1.5;
 	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
 	/* 한글이 단어 중간에서 줄바꿈되지 않게 하고, 긴 단어만 예외로 끊는다. */
 	word-break: keep-all;
 	overflow-wrap: break-word;
@@ -189,6 +212,9 @@ img {
 	max-width: var(--page-wide);
 	margin: 0 auto;
 	padding: var(--space-xl) var(--space-xl) var(--space-3xl);
+}
+.page.medium {
+	max-width: var(--page-medium);
 }
 .page.narrow {
 	max-width: calc(var(--page-narrow) + var(--space-xl) * 2);
@@ -289,10 +315,17 @@ img {
 		background var(--transition-fast),
 		border-color var(--transition-fast);
 }
-.btn:hover:not(:disabled) {
-	background: var(--surface-hover);
+@media (hover: hover) {
+	.btn:hover:not(:disabled) {
+		background: var(--surface-hover);
+	}
 }
-.btn:disabled {
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled) {
+	background: var(--border-subtle);
+}
+.btn:disabled,
+.icon-btn:disabled {
 	opacity: 0.5;
 }
 .btn.primary {
@@ -300,25 +333,34 @@ img {
 	border-color: var(--planet-primary);
 	color: var(--text-on-primary);
 }
-.btn.primary:hover:not(:disabled) {
+@media (hover: hover) {
+	.btn.primary:hover:not(:disabled) {
+		background: var(--planet-primary-hover);
+		border-color: var(--planet-primary-hover);
+	}
+}
+.btn.primary:active:not(:disabled) {
 	background: var(--planet-primary-hover);
-	border-color: var(--planet-primary-hover);
 }
 .btn.ghost {
 	background: transparent;
 	border-color: transparent;
 	color: var(--text-secondary);
 }
-.btn.ghost:hover:not(:disabled) {
-	background: var(--surface-hover);
+@media (hover: hover) {
+	.btn.ghost:hover:not(:disabled) {
+		background: var(--surface-hover);
+	}
 }
 .btn.danger {
 	background: transparent;
 	border-color: transparent;
 	color: var(--danger-text);
 }
-.btn.danger:hover:not(:disabled) {
-	background: rgba(var(--danger-rgb), 0.08);
+@media (hover: hover) {
+	.btn.danger:hover:not(:disabled) {
+		background: rgba(var(--danger-rgb), 0.08);
+	}
 }
 .btn.block {
 	width: 100%;
@@ -339,8 +381,10 @@ img {
 	border-radius: var(--radius-md);
 	color: var(--text-secondary);
 }
-.icon-btn:hover:not(:disabled) {
-	background: var(--surface-hover);
+@media (hover: hover) {
+	.icon-btn:hover:not(:disabled) {
+		background: var(--surface-hover);
+	}
 }
 .segmented {
 	display: inline-flex;
@@ -393,7 +437,7 @@ img {
 	height: 44px;
 	padding: 0 14px;
 	background: var(--surface);
-	border: 1px solid var(--border-strong);
+	border: 1px solid var(--border-input);
 	border-radius: var(--radius-md);
 	font-size: 0.9375rem;
 }
@@ -431,7 +475,7 @@ select.input {
 	height: 28px;
 	margin: 0;
 	appearance: none;
-	background: var(--border-strong);
+	background: var(--border-input);
 	border-radius: 999px;
 	transition: background var(--transition-fast);
 }
@@ -448,7 +492,7 @@ select.input {
 	transition: transform var(--transition-fast);
 }
 .switch:checked {
-	background: var(--planet-primary);
+	background: var(--planet-primary-strong);
 }
 .switch:checked::after {
 	transform: translateX(18px);
@@ -506,11 +550,49 @@ select.input {
 	padding: 0 5px;
 	background: var(--danger-text);
 	border-radius: 999px;
-	color: #fff;
+	color: var(--surface);
 	font-size: 0.6875rem;
 	font-weight: 700;
 	line-height: 1;
 }
+
+/* 사람의 색. 이 클래스를 준 요소 안에서 --tone-dot, --tone-bg, --tone-text를 쓴다. */
+.tone-self {
+	--tone-dot: var(--tone-self-dot);
+	--tone-bg: var(--tone-self-bg);
+	--tone-text: var(--tone-self-text);
+}
+.tone-coral {
+	--tone-dot: var(--tone-coral-dot);
+	--tone-bg: var(--tone-coral-bg);
+	--tone-text: var(--tone-coral-text);
+}
+.tone-lavender {
+	--tone-dot: var(--tone-lavender-dot);
+	--tone-bg: var(--tone-lavender-bg);
+	--tone-text: var(--tone-lavender-text);
+}
+.tone-amber {
+	--tone-dot: var(--tone-amber-dot);
+	--tone-bg: var(--tone-amber-bg);
+	--tone-text: var(--tone-amber-text);
+}
+.tone-blue {
+	--tone-dot: var(--tone-blue-dot);
+	--tone-bg: var(--tone-blue-bg);
+	--tone-text: var(--tone-blue-text);
+}
+.tone-rose {
+	--tone-dot: var(--tone-rose-dot);
+	--tone-bg: var(--tone-rose-bg);
+	--tone-text: var(--tone-rose-text);
+}
+.tone-olive {
+	--tone-dot: var(--tone-olive-dot);
+	--tone-bg: var(--tone-olive-bg);
+	--tone-text: var(--tone-olive-text);
+}
+
 .sr-only {
 	position: absolute;
 	width: 1px;
@@ -545,7 +627,12 @@ select.input {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	* {
+	*,
+	*::before,
+	*::after {
 		transition: none !important;
+	}
+	.spinner {
+		animation-duration: 2s;
 	}
 }

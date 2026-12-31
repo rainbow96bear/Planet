@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import type { Feed } from '$lib/types/feed';
 	import { formatDay, timeAgo } from '$lib/utils/date';
+	import { personTone } from '$lib/utils/personTone';
 	import Avatar from './Avatar.svelte';
-	import Icon from './Icon.svelte';
 	import ReactionButtons from './ReactionButtons.svelte';
 
 	let { feed, onupdate }: { feed: Feed; onupdate: (patch: Partial<Feed>) => void } = $props();
@@ -13,6 +14,9 @@
 		'event.completed': '님이 일정을 완료했습니다'
 	};
 
+	const tone = $derived(
+		feed.actor_nickname === page.data.user?.nickname ? 'self' : personTone(feed.actor_nickname)
+	);
 	const startAt = $derived(new Date(feed.event_start_at));
 	const clock = $derived(startAt.toTimeString().slice(0, 5));
 </script>
@@ -26,8 +30,7 @@
 		<time class="hint" datetime={feed.created_at}>{timeAgo(feed.created_at)}</time>
 	</div>
 
-	<a class="event" href={resolve('/(app)/events/[id]', { id: feed.event_id })}>
-		<Icon name="calendar" size={18} />
+	<a class="event tone-{tone}" href={resolve('/(app)/events/[id]', { id: feed.event_id })}>
 		<div>
 			<p class="title">{feed.event_title}</p>
 			<p class="hint">{formatDay(startAt)}{clock === '00:00' ? '' : ` ${clock}`}</p>
@@ -60,15 +63,15 @@
 		flex-shrink: 0;
 	}
 	.event {
-		display: flex;
-		gap: var(--space-sm);
-		padding: var(--space-sm);
-		background: var(--surface-alt);
-		border-radius: var(--radius-md);
-		color: var(--planet-primary-text);
+		display: block;
+		padding: var(--space-2xs) var(--space-sm);
+		border-left: 3px solid var(--tone-dot);
+		border-radius: 2px;
 	}
-	.event:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.event:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.event div {
 		min-width: 0;

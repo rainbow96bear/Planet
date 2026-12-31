@@ -130,7 +130,7 @@ func (h *authHandler) CheckUsername(c *gin.Context) {
 
 	res, err := h.authSvc.IsUsernameAvailable(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 

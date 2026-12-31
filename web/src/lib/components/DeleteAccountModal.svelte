@@ -71,10 +71,16 @@
 		padding-left: var(--space-lg);
 		list-style: disc;
 	}
-	.delete,
-	.delete:hover:not(:disabled) {
+	.delete {
 		background: var(--danger-text);
 		border-color: var(--danger-text);
-		color: #fff;
+		color: var(--surface);
+	}
+	@media (hover: hover) {
+		.delete:hover:not(:disabled) {
+			background: var(--danger-text);
+			border-color: var(--danger-text);
+			color: var(--surface);
+		}
 	}
 </style>

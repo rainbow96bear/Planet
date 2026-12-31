@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import Avatar from './Avatar.svelte';
+	import { WEEKDAYS } from '$lib/utils/date';
+	import { personTone } from '$lib/utils/personTone';
 	import Icon, { type IconName } from './Icon.svelte';
 	import LoginButtons from './LoginButtons.svelte';
 
@@ -8,7 +9,7 @@
 		{
 			icon: 'calendar',
 			title: '한 달력에서 함께 보기',
-			text: '내 일정과 관심 있는 사람의 일정을 겹쳐 봅니다.'
+			text: '관심 있는 사람을 Orbit하면 그 사람의 일정이 내 달력에 겹쳐 보입니다.'
 		},
 		{
 			icon: 'lock',
@@ -18,17 +19,21 @@
 		{
 			icon: 'people',
 			title: '볼 사람은 내가 결정',
-			text: '내가 수락한 사람만 내 일정을 볼 수 있습니다.'
+			text: "'Orbit 공개' 일정은 내가 수락한 사람만 볼 수 있습니다."
 		}
 	];
-	const SAMPLE = [
-		{ time: '10:00', title: '팀 회의', who: '나' },
-		{ time: '13:00', title: '전시회 관람', who: '지윤' },
-		{ time: '19:00', title: '재즈 공연 보기', who: '민수' }
+	// 실제 달력과 같은 모양의 한 주. day는 요일(0은 일요일)이다.
+	const WEEK: { day: number; date: number; items: { title: string; who?: string }[] }[] = [
+		{ day: 1, date: 4, items: [{ title: '팀 회의' }, { title: '풋살', who: '민수' }] },
+		{ day: 2, date: 5, items: [{ title: '치과' }] },
+		{ day: 3, date: 6, items: [{ title: '전시회 관람', who: '지윤' }] },
+		{ day: 4, date: 7, items: [] },
+		{ day: 5, date: 8, items: [{ title: '저녁 약속' }, { title: '재즈 공연', who: '민수' }] }
 	];
+	const PEOPLE = ['민수', '지윤'];
 </script>
 
-<div class="page">
+<div class="page landing">
 	<section class="hero">
 		<div>
 			<h1>친구의 시간과<br />내 시간을 한곳에서</h1>
@@ -36,17 +41,23 @@
 			<div class="login"><LoginButtons /></div>
 			<a class="btn ghost" href={resolve('/explore')}>먼저 둘러보기</a>
 		</div>
-		<figure class="card" aria-label="화면 예시">
-			<figcaption class="hint">예시 · 오늘의 일정</figcaption>
-			<ul>
-				{#each SAMPLE as s (s.title)}
-					<li>
-						<span class="time">{s.time}</span>
-						<span class="title">{s.title}</span>
-						<Avatar name={s.who} size={28} />
-					</li>
+		<figure class="card" aria-label="내 일정과 두 친구의 일정이 함께 보이는 한 주 달력 예시">
+			<div class="week">
+				{#each WEEK as d (d.date)}
+					<div class="day">
+						<span class="date">{WEEKDAYS[d.day]}<b>{d.date}</b></span>
+						{#each d.items as item (item.title)}
+							<span class="item tone-{item.who ? personTone(item.who) : 'self'}">{item.title}</span>
+						{/each}
+					</div>
 				{/each}
-			</ul>
+			</div>
+			<figcaption>
+				<span class="tone-self"><i></i>나</span>
+				{#each PEOPLE as name (name)}
+					<span class="tone-{personTone(name)}"><i></i>{name}</span>
+				{/each}
+			</figcaption>
 		</figure>
 	</section>
 
@@ -64,9 +75,12 @@
 </div>
 
 <style>
+	.landing {
+		max-width: 1160px;
+	}
 	.hero {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
 		align-items: center;
 		gap: var(--space-4xl);
 		padding: var(--space-4xl) 0;
@@ -89,22 +103,60 @@
 	figure {
 		margin: 0;
 	}
-	figure li {
+	.week {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		min-height: 168px;
+	}
+	.day {
 		display: flex;
+		flex-direction: column;
+		gap: var(--space-2xs);
+		padding: 0 var(--space-2xs);
+	}
+	.day + .day {
+		border-left: 1px solid var(--border-subtle);
+	}
+	.date {
+		display: flex;
+		flex-direction: column;
 		align-items: center;
-		gap: var(--space-sm);
-		padding: var(--space-sm) 0;
-	}
-	figure li + li {
-		border-top: 1px solid var(--border-subtle);
-	}
-	.time {
+		margin-bottom: var(--space-2xs);
 		color: var(--text-secondary);
-		font-variant-numeric: tabular-nums;
+		font-size: 0.75rem;
 	}
-	.title {
-		flex: 1;
+	.date b {
+		color: var(--text-primary);
+		font-size: 1.0625rem;
+	}
+	.item {
+		padding: 3px 6px;
+		background: var(--tone-bg);
+		border-left: 3px solid var(--tone-dot);
+		border-radius: 4px;
+		color: var(--tone-text);
+		font-size: 0.75rem;
 		font-weight: 600;
+		line-height: 1.35;
+	}
+	figcaption {
+		display: flex;
+		gap: var(--space-md);
+		padding-top: var(--space-sm);
+		border-top: 1px solid var(--border-subtle);
+		color: var(--text-secondary);
+		font-size: 0.8125rem;
+	}
+	figcaption span {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	figcaption i {
+		width: 8px;
+		height: 8px;
+		background: var(--tone-dot);
+		border-radius: 50%;
 	}
 	.features {
 		display: grid;

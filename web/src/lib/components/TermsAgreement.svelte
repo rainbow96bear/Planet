@@ -308,9 +308,11 @@
 			color var(--transition-normal);
 	}
 
-	.terms-toggle:hover {
-		border-color: var(--planet-primary);
-		color: var(--planet-primary);
+	@media (hover: hover) {
+		.terms-toggle:hover {
+			border-color: var(--planet-primary);
+			color: var(--planet-primary);
+		}
 	}
 
 	.terms-toggle.open {

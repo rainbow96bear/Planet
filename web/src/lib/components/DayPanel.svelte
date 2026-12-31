@@ -3,7 +3,7 @@
 	import type { CalendarEvent, OrbitEvent } from '$lib/types/event';
 	import { formatDay, isSameDay } from '$lib/utils/date';
 	import { formatTimeRange } from '$lib/utils/schedule';
-	import { visibilityLabel } from '$lib/utils/visibility';
+	import { visibilityIcon, visibilityLabel } from '$lib/utils/visibility';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 
@@ -34,9 +34,11 @@
 {#snippet eventText(event: CalendarEvent)}
 	<span class="name">{event.title}</span>
 	<span class="hint">
-		{formatTimeRange(event.start_at, event.end_at)}{isOwner
-			? ` · ${visibilityLabel(event.visibility)}`
-			: ''}{event.series_id ? ' · 반복' : ''}
+		{formatTimeRange(event.start_at, event.end_at)}
+		{#if isOwner}
+			· <Icon name={visibilityIcon(event.visibility)} size={12} />
+			{visibilityLabel(event.visibility)}{event.series_id ? ' · 반복' : ''}
+		{/if}
 	</span>
 {/snippet}
 
@@ -44,7 +46,9 @@
 	<header>
 		<h2>{formatDay(date)}{isSameDay(date, new Date()) ? ' · 오늘' : ''}</h2>
 		{#if isOwner}
-			<button class="btn primary" onclick={onAdd}><Icon name="plus" size={16} />일정 추가</button>
+			<button class="btn primary add" onclick={onAdd} title="일정 추가 (N)"
+				><Icon name="plus" size={16} />일정 추가</button
+			>
 		{/if}
 	</header>
 
@@ -52,7 +56,9 @@
 		<div class="group">
 			<h3 class="section-title">{title} <span class="count">{events.length}</span></h3>
 			{#if events.length === 0}
-				<p class="none">일정이 없습니다.</p>
+				<p class="none">
+					{isOwner ? '아직 비어 있는 날입니다.' : '볼 수 있는 일정이 없습니다.'}
+				</p>
 			{:else}
 				<ul class="list">
 					{#each events as event (event.id)}
@@ -88,7 +94,9 @@
 		<div class="group">
 			<h3 class="section-title">Orbit 일정 <span class="count">{orbitEvents.length}</span></h3>
 			{#if orbitEvents.length === 0}
-				<p class="none">내가 Orbit한 사람의 일정이 없습니다.</p>
+				<p class="none">
+					이날 공유된 일정이 없습니다. <a href={resolve('/search')}>사람 찾아보기</a>
+				</p>
 			{:else}
 				<ul class="list">
 					{#each orbitEvents as event (event.id)}
@@ -138,6 +146,16 @@
 		color: var(--text-secondary);
 		font-size: 0.875rem;
 	}
+	.none a {
+		color: var(--planet-primary-text);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.hint :global(svg) {
+		display: inline;
+		vertical-align: -1px;
+	}
 	.row {
 		display: flex;
 		align-items: stretch;
@@ -158,13 +176,13 @@
 		justify-content: center;
 		width: 22px;
 		height: 22px;
-		border: 2px solid var(--border-strong);
+		border: 2px solid var(--border-input);
 		border-radius: 50%;
 	}
 	.done .check span {
-		background: var(--planet-primary);
-		border-color: var(--planet-primary);
-		color: var(--text-on-primary);
+		background: var(--planet-primary-strong);
+		border-color: var(--planet-primary-strong);
+		color: var(--surface);
 	}
 	.main {
 		display: flex;
@@ -188,8 +206,10 @@
 		gap: var(--space-sm);
 		padding-left: var(--space-sm);
 	}
-	.main:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.main:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.text {
 		display: flex;
@@ -206,5 +226,13 @@
 	.done .name {
 		color: var(--text-secondary);
 		text-decoration: line-through;
+	}
+	/* 휴대폰에는 하단에 추가 버튼이 항상 있으므로 여기서는 덜 강조한다. */
+	@media (max-width: 640px) {
+		.add {
+			background: var(--surface);
+			border-color: var(--border);
+			color: var(--text-primary);
+		}
 	}
 </style>

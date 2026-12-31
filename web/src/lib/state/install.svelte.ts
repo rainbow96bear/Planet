@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import { installWay } from '$lib/utils/install';
+import { readFlag, writeFlag } from '$lib/utils/stored';
 
 // Chrome 계열에만 있어 TypeScript 기본 타입에 없다.
 interface InstallPromptEvent extends Event {
@@ -14,22 +15,13 @@ declare global {
 const KEY = 'planet:install';
 type Suggestion = 'ready' | 'dismissed' | null;
 
-// 저장소를 막아 둔 브라우저에서는 이번 방문 동안만 기억한다.
-function load(): Suggestion {
-	try {
-		return localStorage.getItem(KEY) as Suggestion;
-	} catch {
-		return null;
-	}
-}
-
 const isInstalled = () =>
 	matchMedia('(display-mode: standalone)').matches ||
 	(navigator as { standalone?: boolean }).standalone === true;
 
 let prompt = $state.raw(browser ? (window.installPrompt ?? null) : null);
 let installed = $state(browser && isInstalled());
-let suggestion = $state<Suggestion>(browser ? load() : null);
+let suggestion = $state<Suggestion>(browser ? (readFlag(KEY) as Suggestion) : null);
 
 if (browser) {
 	window.addEventListener('beforeinstallprompt', () => (prompt = window.installPrompt ?? null));
@@ -38,11 +30,7 @@ if (browser) {
 
 function save(next: Suggestion) {
 	suggestion = next;
-	try {
-		if (next) localStorage.setItem(KEY, next);
-	} catch {
-		// 저장하지 못해도 설치에는 문제가 없다.
-	}
+	if (next) writeFlag(KEY, next);
 }
 
 export const install = {

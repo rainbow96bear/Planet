@@ -186,10 +186,6 @@
 			busy = null;
 		}
 	}
-
-	function focusOnOpen(input: HTMLInputElement) {
-		if (!original) input.focus();
-	}
 </script>
 
 <Modal title={original ? '일정 수정' : '일정 추가'} {onClose}>
@@ -199,7 +195,7 @@
 			<input
 				class="input"
 				bind:value={title}
-				{@attach focusOnOpen}
+				data-autofocus={original ? undefined : ''}
 				maxlength={100}
 				placeholder="예: 저녁 약속"
 				autocomplete="off"
@@ -311,7 +307,7 @@
 							bind:group={visibility}
 							aria-describedby="visibility-help"
 						/>
-						<span>{option.label}</span>
+						<span><Icon name={option.icon} size={18} />{option.label}</span>
 					</label>
 				{/each}
 			</div>
@@ -389,7 +385,7 @@
 		min-height: var(--tap);
 		padding: 0;
 		background: var(--surface);
-		border: 1px solid var(--border-strong);
+		border: 1px solid var(--border-input);
 		border-radius: var(--radius-md);
 		color: var(--text-secondary);
 		font-size: 0.875rem;
@@ -417,11 +413,16 @@
 		align-items: center;
 		justify-content: center;
 		min-height: var(--tap);
-		border: 1px solid var(--border-strong);
+		border: 1px solid var(--border-input);
 		border-radius: var(--radius-md);
 		color: var(--text-secondary);
 		font-size: 0.875rem;
 		font-weight: 600;
+	}
+	.options:not(.two) span {
+		flex-direction: column;
+		gap: 4px;
+		min-height: 64px;
 	}
 	.options input:checked + span {
 		background: rgba(var(--planet-primary-rgb), 0.14);

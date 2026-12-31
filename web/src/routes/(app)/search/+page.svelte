@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import Avatar from '$lib/components/Avatar.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import PageHead from '$lib/components/PageHead.svelte';
+	import PersonLink from '$lib/components/PersonLink.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -12,7 +13,7 @@
 <svelte:head><title>{data.q ? `${data.q} 검색` : '사용자 검색'} · Planet</title></svelte:head>
 
 <div class="page narrow">
-	<div class="page-head"><h1 class="page-title">사용자 검색</h1></div>
+	<PageHead title="사용자 검색" />
 
 	<form class="search" role="search" data-sveltekit-keepfocus>
 		<input
@@ -45,13 +46,13 @@
 		<ul class="list">
 			{#each data.users as user (user.userid)}
 				<li>
-					<a class="person" href={resolve('/(app)/@[username]', { username: user.username })}>
-						<Avatar name={user.nickname} src={user.profile_image} />
-						<span class="person-text"
-							><span>{user.nickname}</span><span>@{user.username}</span></span
-						>
-						{#if user.is_orbiting}<span class="hint orbiting">Orbit 중</span>{/if}
-					</a>
+					<PersonLink
+						username={user.username}
+						nickname={user.nickname}
+						image={user.profile_image}
+					/>
+					{#if user.is_orbiting}<span class="hint">Orbit 중</span>{/if}
+					<Icon name="right" size={18} />
 				</li>
 			{/each}
 		</ul>
@@ -70,14 +71,26 @@
 	.result {
 		margin-bottom: var(--space-xs);
 	}
-	.person {
+	li {
+		display: flex;
+		position: relative;
+		align-items: center;
+		gap: var(--space-xs);
 		padding: var(--space-sm) var(--space-md);
+		color: var(--text-secondary);
 	}
-	.person:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		li:hover {
+			background: var(--surface-hover);
+		}
 	}
-	.orbiting {
-		margin-left: auto;
-		white-space: nowrap;
+	/* 줄 전체를 누를 수 있게 한다. */
+	li :global(.person::after) {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+	li :global(.person-text > :first-child) {
+		color: var(--text-primary);
 	}
 </style>

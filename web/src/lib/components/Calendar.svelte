@@ -8,6 +8,8 @@
 	} from '$lib/api/event';
 	import type { CalendarEvent, EventScope, OrbitEvent, OrbitLaneItem } from '$lib/types/event';
 	import { install } from '$lib/state/install.svelte';
+	import { toast } from '$lib/state/toast.svelte';
+	import { toDayItems } from '$lib/utils/calendar';
 	import { isSameDay, shiftDate } from '$lib/utils/date';
 	import { onResume } from '$lib/utils/resume';
 	import { DAY_MINUTES, endMinutesClamped, startMinutes } from '$lib/utils/schedule';
@@ -22,12 +24,16 @@
 		userid,
 		isOwner,
 		title,
-		initial
+		owner,
+		initial,
+		onCreated
 	}: {
 		userid: string;
 		isOwner: boolean;
 		// 하루 목록의 제목. 예: 내 일정, 민수님의 일정
 		title: string;
+		// 다른 사람의 달력이면 그 사람의 닉네임
+		owner?: string;
 		// 서버에서 미리 불러온 달. events가 null이면 불러오지 못한 것이다.
 		initial: {
 			year: number;
@@ -35,6 +41,7 @@
 			events: CalendarEvent[] | null;
 			orbitEvents: OrbitEvent[] | null;
 		};
+		onCreated?: () => void;
 	} = $props();
 
 	const BUCKET_MINUTES = 30;
@@ -126,6 +133,34 @@
 
 	const eventsOn = (d: Date) => (showMine ? onDay(events, d) : []);
 	const orbitEventsOn = (d: Date) => (isOwner && showOrbit ? onDay(orbitEvents, d) : []);
+	const itemsOn = (d: Date) => toDayItems(eventsOn(d), orbitEventsOn(d), owner);
+
+	// PC 단축키: N 일정 추가, T 오늘. 한글 입력 상태에서도 되도록 글자가 아닌 자판 위치로 확인한다.
+	function handleShortcut(e: KeyboardEvent) {
+		const typing = (e.target as HTMLElement).closest('input, textarea, select, dialog');
+		if (!isOwner || typing || modal || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+		if (e.code === 'KeyN') {
+			e.preventDefault(); // 창이 열리며 입력칸에 n이 들어가지 않게 한다
+			openNew();
+		} else if (e.code === 'KeyT') {
+			select(new Date());
+		}
+	}
+
+	// 휴대폰에서 좌우로 밀면 보고 있는 단위(주 또는 달)로 넘긴다.
+	const SWIPE_PX = 50;
+	let touch: { x: number; y: number } | null = null;
+
+	function handleTouchEnd(e: TouchEvent) {
+		if (!touch) return;
+		const dx = e.changedTouches[0].clientX - touch.x;
+		const dy = e.changedTouches[0].clientY - touch.y;
+		touch = null;
+		if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+		const step = dx < 0 ? 1 : -1;
+		if (mobileView === 'week') select(shiftDate(selected, step * 7));
+		else moveMonth(step);
+	}
 
 	async function handleToggle(event: CalendarEvent) {
 		const next = !event.is_completed;
@@ -143,7 +178,13 @@
 	}
 
 	async function handleSaved(event: CalendarEvent, many: boolean) {
-		if (!modal?.event) install.markReady();
+		if (modal?.event) {
+			toast.show('일정을 수정했습니다.');
+		} else {
+			install.markReady();
+			onCreated?.();
+			toast.show(many ? '반복 일정을 추가했습니다.' : '일정을 추가했습니다.');
+		}
 		modal = null;
 		events = [...events.filter((e) => e.id !== event.id), event];
 		await select(new Date(event.start_at));
@@ -154,6 +195,7 @@
 		await deleteEvent(event.id, scope);
 		events = events.filter((e) => e.id !== event.id);
 		modal = null;
+		toast.show('일정을 삭제했습니다.');
 		if (scope === 'following') await reload();
 	}
 
@@ -179,8 +221,18 @@
 	});
 </script>
 
+<svelte:window onkeydown={handleShortcut} />
+
 <div class="calendar">
-	<section class={['board', { week: mobileView === 'week' }]}>
+	<section
+		class={['board', { week: mobileView === 'week' }]}
+		aria-label="달력"
+		ontouchstart={(e) => {
+			const { clientX: x, clientY: y } = e.touches[0];
+			touch = e.touches.length === 1 ? { x, y } : null;
+		}}
+		ontouchend={handleTouchEnd}
+	>
 		<header>
 			<div class="nav">
 				<button class="icon-btn" aria-label="이전 달" onclick={() => moveMonth(-1)}
@@ -191,9 +243,22 @@
 					><Icon name="right" /></button
 				>
 			</div>
+			{#if isOwner}
+				<div class="layers" role="group" aria-label="표시할 일정">
+					<button aria-pressed={showMine} onclick={() => (showMine = !showMine)}
+						><i class="tone-self"></i>내 일정</button
+					>
+					<button aria-pressed={showOrbit} onclick={() => (showOrbit = !showOrbit)}
+						><i class="tone-coral"></i><i class="tone-lavender"></i><i class="tone-amber"></i>Orbit
+						일정</button
+					>
+				</div>
+			{/if}
 			<div class="tools">
 				{#if !isSameDay(selected, today)}
-					<button class="btn" onclick={() => select(new Date())}>오늘</button>
+					<button class="btn" onclick={() => select(new Date())} title="오늘로 이동 (T)"
+						>오늘</button
+					>
 				{/if}
 				<div class="segmented view-switch" role="group" aria-label="달력 보기">
 					<button aria-pressed={mobileView === 'week'} onclick={() => (mobileView = 'week')}
@@ -206,17 +271,6 @@
 			</div>
 		</header>
 
-		{#if isOwner}
-			<div class="layers" role="group" aria-label="표시할 일정">
-				<button aria-pressed={showMine} onclick={() => (showMine = !showMine)}
-					><i class="mine"></i>내 일정</button
-				>
-				<button aria-pressed={showOrbit} onclick={() => (showOrbit = !showOrbit)}
-					><i class="orbit"></i>Orbit 일정</button
-				>
-			</div>
-		{/if}
-
 		<div class="month-view">
 			<MonthCalendar
 				{year}
@@ -224,16 +278,16 @@
 				{today}
 				{selected}
 				{busy}
-				{eventsOn}
-				{orbitEventsOn}
+				{itemsOn}
 				onSelect={select}
+				onAdd={isOwner ? openNew : undefined}
 			/>
 		</div>
 		<div class="week-view">
 			<button class="icon-btn" aria-label="이전 주" onclick={() => select(shiftDate(selected, -7))}
 				><Icon name="left" size={18} /></button
 			>
-			<WeekStrip {today} {selected} {eventsOn} {orbitEventsOn} onSelect={select} />
+			<WeekStrip {today} {selected} {itemsOn} onSelect={select} />
 			<button class="icon-btn" aria-label="다음 주" onclick={() => select(shiftDate(selected, 7))}
 				><Icon name="right" size={18} /></button
 			>
@@ -286,12 +340,13 @@
 <style>
 	.calendar {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 340px;
+		grid-template-columns: minmax(0, 1fr) 360px;
 		align-items: start;
 		gap: var(--space-xl);
 	}
 	.board {
-		padding: var(--space-md);
+		padding: var(--space-md) var(--space-md) var(--space-xs);
+		touch-action: pan-y;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
@@ -304,12 +359,14 @@
 		align-items: center;
 	}
 	header {
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: var(--space-xs);
+		gap: var(--space-xs) var(--space-md);
+		margin-bottom: var(--space-sm);
 	}
 	.nav h2 {
-		min-width: 104px;
-		font-size: 1.0625rem;
+		min-width: 112px;
+		font-size: 1.125rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		text-align: center;
@@ -319,7 +376,7 @@
 	}
 	.layers {
 		gap: var(--space-xs);
-		margin: var(--space-xs) 0;
+		margin-right: auto;
 	}
 	.layers button {
 		display: inline-flex;
@@ -345,13 +402,12 @@
 	.layers i {
 		width: 8px;
 		height: 8px;
+		background: var(--tone-dot);
 		border-radius: 50%;
 	}
-	.mine {
-		background: var(--planet-primary);
-	}
-	.orbit {
-		background: var(--text-secondary);
+	.layers i + i {
+		margin-left: -9px; /* 여러 사람을 뜻하도록 겹친다 */
+		box-shadow: 0 0 0 1.5px var(--surface);
 	}
 	.view-switch,
 	.week-view {
@@ -364,6 +420,12 @@
 		flex-direction: column;
 		gap: var(--space-sm);
 		min-width: 0;
+	}
+	@media (max-width: 1100px) {
+		.calendar {
+			grid-template-columns: minmax(0, 1fr) 300px;
+			gap: var(--space-md);
+		}
 	}
 	@media (max-width: 900px) {
 		.calendar {
@@ -401,8 +463,13 @@
 			border-width: 0 0 1px;
 			border-radius: 0;
 		}
+		header {
+			margin-bottom: var(--space-xs);
+		}
 		.layers {
-			margin: 0 var(--space-xs) var(--space-xs);
+			order: 1;
+			width: 100%;
+			margin: 0 var(--space-xs);
 		}
 		.layers button {
 			min-height: 40px;

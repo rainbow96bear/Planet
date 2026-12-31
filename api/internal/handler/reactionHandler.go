@@ -40,7 +40,7 @@ func (h *reactionHandler) AddReaction(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 
@@ -58,7 +58,7 @@ func (h *reactionHandler) RemoveReaction(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 
 	if err := h.reactionSvc.RemoveReaction(&req); err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 

@@ -165,8 +165,10 @@
 		padding: var(--space-sm) var(--space-md);
 		border-top: 1px solid var(--border-subtle);
 	}
-	.item:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.item:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.item.unread {
 		background: rgba(var(--planet-primary-rgb), 0.07);

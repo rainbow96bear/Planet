@@ -3,12 +3,15 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { copyEvent, deleteEvent } from '$lib/api/event';
-	import Avatar from '$lib/components/Avatar.svelte';
 	import EventModal from '$lib/components/EventModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import PageHead from '$lib/components/PageHead.svelte';
+	import PersonLink from '$lib/components/PersonLink.svelte';
 	import ReactionButtons from '$lib/components/ReactionButtons.svelte';
 	import ShareButton from '$lib/components/ShareButton.svelte';
+	import { toast } from '$lib/state/toast.svelte';
 	import { loginPath } from '$lib/utils/login';
+	import { personTone } from '$lib/utils/personTone';
 	import { DEFAULT_REMINDER } from '$lib/utils/reminder';
 	import { formatEventInKst, isAllDay } from '$lib/utils/schedule';
 	import { visibilityLabel } from '$lib/utils/visibility';
@@ -19,6 +22,7 @@
 	// 반응과 추가 여부는 응답을 기다리지 않고 화면에서 먼저 바꾼다.
 	let event = $derived(data.event);
 	const when = $derived(formatEventInKst(event.start_at, event.end_at));
+	const tone = $derived(event.is_owner ? 'self' : personTone(event.owner_nickname));
 	const url = $derived(page.url.origin + page.url.pathname);
 
 	const SHARE_HELP = {
@@ -42,6 +46,7 @@
 		try {
 			await copyEvent(event.id, isAllDay(event.start_at, event.end_at) ? null : DEFAULT_REMINDER);
 			event = { ...event, is_copied: true };
+			toast.show('내 일정에 추가했습니다.');
 		} catch {
 			error = '내 일정에 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 		} finally {
@@ -64,60 +69,58 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="page narrow">
-	<div class="page-head start">
-		<button class="icon-btn" onclick={back} aria-label="뒤로"><Icon name="left" /></button>
-		<p class="section-title">일정</p>
-	</div>
+<div class="page medium">
+	<PageHead title="일정" {back} heading={false} />
 
-	<article class="card">
-		<div>
-			<h1 class="page-title">{event.title}</h1>
-			<p class="when"><Icon name="calendar" size={18} />{when}</p>
+	<div class="columns">
+		<article class="card">
+			<div class="summary tone-{tone}">
+				<h1 class="page-title">{event.title}</h1>
+				<p class="when"><Icon name="calendar" size={18} />{when}</p>
+				{#if event.is_owner}
+					<p class="hint">
+						{visibilityLabel(event.visibility)}{event.series_id ? ' · 반복' : ''}{event.is_completed
+							? ' · 완료'
+							: ''}
+					</p>
+				{/if}
+			</div>
+
+			{#if event.description}<p class="description">{event.description}</p>{/if}
+
+			<PersonLink
+				username={event.owner_username}
+				nickname={event.owner_nickname}
+				image={event.owner_profile_image}
+				size={36}
+			/>
+
+			<ReactionButtons
+				eventId={event.id}
+				reactions={event}
+				onupdate={(patch) => (event = { ...event, ...patch })}
+			/>
+		</article>
+
+		<div class="actions">
 			{#if event.is_owner}
-				<p class="hint">
-					{visibilityLabel(event.visibility)}{event.series_id ? ' · 반복' : ''}{event.is_completed
-						? ' · 완료'
-						: ''}
-				</p>
+				<button class="btn primary block" onclick={() => (editing = true)}>수정</button>
+			{:else if event.is_copied}
+				<button class="btn block" disabled
+					><Icon name="check" size={18} />내 일정에 추가했습니다</button
+				>
+			{:else}
+				<button class="btn primary block" onclick={handleCopy} disabled={busy}>
+					{#if busy}<span class="spinner"></span>{:else}<Icon name="plus" size={18} />{/if}
+					{data.user ? '내 일정에 추가' : '로그인하고 내 일정에 추가'}
+				</button>
+				<p class="hint">나만 보이게 추가됩니다. 원래 일정이 바뀌어도 함께 바뀌지 않습니다.</p>
 			{/if}
+			{#if error}<p class="alert" role="alert">{error}</p>{/if}
+
+			<ShareButton title={event.title} {url} />
+			{#if event.is_owner}<p class="hint">{SHARE_HELP[event.visibility]}</p>{/if}
 		</div>
-
-		{#if event.description}<p class="description">{event.description}</p>{/if}
-
-		<a class="person" href={resolve('/(app)/@[username]', { username: event.owner_username })}>
-			<Avatar name={event.owner_nickname} src={event.owner_profile_image} size={36} />
-			<span class="person-text">
-				<span>{event.owner_nickname}</span>
-				<span>@{event.owner_username}</span>
-			</span>
-		</a>
-
-		<ReactionButtons
-			eventId={event.id}
-			reactions={event}
-			onupdate={(patch) => (event = { ...event, ...patch })}
-		/>
-	</article>
-
-	<div class="actions">
-		{#if event.is_owner}
-			<button class="btn primary block" onclick={() => (editing = true)}>수정</button>
-		{:else if event.is_copied}
-			<button class="btn block" disabled
-				><Icon name="check" size={18} />내 일정에 추가했습니다</button
-			>
-		{:else}
-			<button class="btn primary block" onclick={handleCopy} disabled={busy}>
-				{#if busy}<span class="spinner"></span>{:else}<Icon name="plus" size={18} />{/if}
-				{data.user ? '내 일정에 추가' : '로그인하고 내 일정에 추가'}
-			</button>
-			<p class="hint">나만 보이게 추가됩니다. 원래 일정이 바뀌어도 함께 바뀌지 않습니다.</p>
-		{/if}
-		{#if error}<p class="alert" role="alert">{error}</p>{/if}
-
-		<ShareButton title={event.title} {url} />
-		{#if event.is_owner}<p class="hint">{SHARE_HELP[event.visibility]}</p>{/if}
 	</div>
 </div>
 
@@ -129,19 +132,28 @@
 		onSaved={async () => {
 			editing = false;
 			await invalidateAll();
+			toast.show('일정을 수정했습니다.');
 		}}
 		onDelete={async (target, scope) => {
 			await deleteEvent(target.id, scope);
 			await goto(resolve('/'), { replaceState: true });
+			toast.show('일정을 삭제했습니다.');
 		}}
 	/>
 {/if}
 
 <style>
-	.start {
-		justify-content: flex-start;
-		gap: var(--space-2xs);
-		margin-left: calc(var(--space-sm) * -1);
+	.columns {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--aside);
+		align-items: start;
+		gap: var(--space-xl);
+	}
+	@media (max-width: 800px) {
+		.columns {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-md);
+		}
 	}
 	.card {
 		display: flex;
@@ -153,12 +165,17 @@
 	.description {
 		overflow-wrap: anywhere;
 	}
+	/* 달력에서 본 것과 같은 사람의 색 */
+	.summary {
+		padding-left: var(--space-md);
+		border-left: 4px solid var(--tone-dot);
+	}
 	.when {
 		display: flex;
 		align-items: center;
 		gap: var(--space-xs);
 		margin: var(--space-xs) 0 var(--space-2xs);
-		color: var(--planet-primary-text);
+		color: var(--text-primary);
 		font-weight: 600;
 	}
 	.description {
@@ -168,7 +185,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xs);
-		margin-top: var(--space-md);
 	}
 	.actions .hint {
 		margin-bottom: var(--space-xs);

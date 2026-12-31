@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { updatePushSettings } from '$lib/api/notification';
-	import Icon from '$lib/components/Icon.svelte';
+	import AccountPage from '$lib/components/AccountPage.svelte';
 	import PushToggle from '$lib/components/PushToggle.svelte';
 	import { push } from '$lib/state/push.svelte';
 	import type { PushSettings } from '$lib/types/notification';
@@ -43,14 +43,7 @@
 
 <svelte:head><title>알림 설정 · Planet</title></svelte:head>
 
-<div class="page narrow">
-	<div class="page-head start">
-		<a href={resolve('/notifications')} class="icon-btn" aria-label="알림으로 돌아가기"
-			><Icon name="left" /></a
-		>
-		<h1 class="page-title">알림 설정</h1>
-	</div>
-
+<AccountPage title="알림 설정" back={resolve('/notifications')} backLabel="알림으로 돌아가기">
 	{#if failed}
 		<div class="empty">
 			<strong>설정을 불러오지 못했습니다</strong>
@@ -89,14 +82,9 @@
 			</section>
 		{/if}
 	{/if}
-</div>
+</AccountPage>
 
 <style>
-	.start {
-		justify-content: flex-start;
-		gap: var(--space-2xs);
-		margin-left: calc(var(--space-sm) * -1);
-	}
 	section + section {
 		margin-top: var(--space-xl);
 	}

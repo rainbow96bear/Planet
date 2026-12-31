@@ -45,7 +45,7 @@ func (h *eventHandler) CreateEvent(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 	pkg.Success(c, 201, event)
@@ -100,7 +100,7 @@ func (h *eventHandler) DeleteEvent(c *gin.Context) {
 	}
 
 	if err := h.eventSvc.DeleteEvent(&req); err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 	pkg.Success(c, 204, nil)
@@ -120,7 +120,7 @@ func (h *eventHandler) GetEventsByMonth(c *gin.Context) {
 
 	events, err := h.eventSvc.GetEventsByMonth(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 
@@ -143,7 +143,7 @@ func (h *eventHandler) GetOrbitEventsByMonth(c *gin.Context) {
 
 	events, err := h.eventSvc.GetOrbitEventsByMonth(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 
@@ -172,7 +172,7 @@ func (h *eventHandler) UpdateEvent(c *gin.Context) {
 
 	event, err := h.eventSvc.UpdateEvent(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 
@@ -189,7 +189,7 @@ func (h *eventHandler) SetCompletion(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 
 	if err := h.eventSvc.SetCompletion(&req); err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 	c.Status(204)

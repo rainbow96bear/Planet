@@ -3,6 +3,7 @@ package middleware
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"log/slog"
 	"planet/internal/pkg"
 
 	"github.com/gin-gonic/gin"
@@ -20,7 +21,10 @@ func RequireInternalKey(key string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		got := sha256.Sum256([]byte(c.GetHeader(InternalKeyHeader)))
 		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-			pkg.Fail(c, 403, "허용되지 않은 요청입니다")
+			// 403은 웹이 '정지된 계정'으로 안내하므로 쓰지 않는다.
+			// 우리 웹 서버가 이 응답을 받는다면 양쪽의 키가 다른 것이다.
+			slog.Warn("rejected request: "+InternalKeyHeader+" does not match INTERNAL_API_KEY", "path", c.Request.URL.Path)
+			pkg.Fail(c, 503, "서비스를 이용할 수 없습니다")
 			c.Abort()
 			return
 		}
