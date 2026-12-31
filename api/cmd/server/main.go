@@ -10,7 +10,6 @@ import (
 	"planet/internal/config"
 	"planet/internal/database"
 	"planet/internal/handler"
-	"planet/internal/model"
 	"planet/internal/oauth"
 	"planet/internal/pkg"
 	"planet/internal/pkg/logger"
@@ -19,7 +18,6 @@ import (
 	"planet/internal/storage"
 	"planet/internal/webpush"
 	"runtime/debug"
-	"strings"
 	"syscall"
 	"time"
 
@@ -45,44 +43,24 @@ func main() {
 	}
 	slog.Info("database connected")
 
-	if err := database.RenameTasksToEvents(db); err != nil {
-		slog.Error("failed to rename tasks to events", "error", err)
+	if err := database.Migrate(db); err != nil {
+		slog.Error("failed to migrate database", "error", err)
 		os.Exit(1)
 	}
-
-	// Auto migrate
-	if err := db.AutoMigrate(
-		&model.User{},
-		&model.Event{},
-		&model.Orbit{},
-		&model.Feed{},
-		&model.Notification{},
-		&model.Reaction{},
-		&model.Session{},
-		&model.PushSubscription{},
-		&model.Block{},
-		&model.Report{},
-	); err != nil {
-		if strings.Contains(err.Error(), "already exists") {
-			slog.Info("migration skipped (already exists)")
-		} else {
-			slog.Error("migration error", "error", err)
-			os.Exit(1)
-		}
-	} else {
-		slog.Info("migration completed")
-	}
+	slog.Info("migration completed")
 
 	// 파일 스토리지 — 현재는 로컬 디스크 구현체만 존재.
 	// 배포 플랫폼이 정해지면 이 부분만 다른 구현체로 교체하면 됨 (서비스/핸들러 코드는 변경 불필요).
 	uploadDir := "./uploads"
 	baseURL := fmt.Sprintf("http://localhost:%s/uploads", cfg.App.Port)
-	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
-		slog.Error("failed to create upload dir", "dir", uploadDir, "error", err)
-		os.Exit(1)
+	if cfg.App.ProfileImageUpload {
+		if err := os.MkdirAll(uploadDir, 0o755); err != nil {
+			slog.Error("failed to create upload dir", "dir", uploadDir, "error", err)
+			os.Exit(1)
+		}
 	}
 	fileStorage := storage.NewLocalFileStorage(uploadDir, baseURL)
-	slog.Info("file storage initialized", "backend", "local", "upload_dir", uploadDir)
+	slog.Info("file storage initialized", "backend", "local", "upload_enabled", cfg.App.ProfileImageUpload)
 
 	userRepo := repository.NewUserRepository(db)
 	eventRepo := repository.NewEventRepository(db)
@@ -122,14 +100,15 @@ func main() {
 	reportSvc := service.NewReportService(reportRepo, userRepo, eventRepo)
 	reminderSvc := service.NewReminderService(db, eventRepo, notificationRepo, pushSvc)
 
-	authHandler := handler.NewAuthHandler(authSvc)
+	authHandler := handler.NewAuthHandler(authSvc, cfg.App.ProfileImageUpload)
 	eventHandler := handler.NewEventHandler(eventSvc)
-	userHandler := handler.NewUserHandler(userSvc)
+	userHandler := handler.NewUserHandler(userSvc, cfg.App.ProfileImageUpload)
 	orbitHandler := handler.NewOrbitHandler(orbitSvc)
 	searchHandler := handler.NewSearchHandler(searchSvc)
 	feedHandler := handler.NewFeedHandler(feedSvc)
 	notificationHandler := handler.NewNotificationHandler(notificationSvc, pushSvc)
 	reactionHandler := handler.NewReactionHandler(reactionSvc)
+	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload)
 	safetyHandler := handler.NewSafetyHandler(blockSvc, reportSvc)
 
 	// gin.Default()의 텍스트 포맷 Logger 미들웨어 대신 slog 기반 요청 로거를 사용해서
@@ -170,6 +149,7 @@ func main() {
 		notificationHandler,
 		reactionHandler,
 		safetyHandler,
+		systemHandler,
 	)
 
 	srv := &http.Server{
@@ -234,6 +214,9 @@ func slogRequestLogger() gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
+		if path == handler.HealthPath && status < 400 {
+			return // 몇 초마다 오는 확인 요청이 로그를 채우지 않게 한다
+		}
 		attrs := []any{
 			"method", c.Request.Method,
 			"path", path,

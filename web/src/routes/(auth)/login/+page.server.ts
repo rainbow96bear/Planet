@@ -1,5 +1,4 @@
 import { redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
 import { disabledReason } from '$lib/server/disabled';
 import { rememberNext } from '$lib/server/loginNext';
 import { isReturnable } from '$lib/utils/login';
@@ -14,9 +13,6 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const error = url.searchParams.get('error');
 	return {
 		error,
-		disabled:
-			error === 'disabled'
-				? { reason: disabledReason(cookies), email: env.SUPPORT_EMAIL ?? '' }
-				: null
+		disabled: error === 'disabled' ? { reason: disabledReason(cookies) } : null
 	};
 };

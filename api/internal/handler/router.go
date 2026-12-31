@@ -19,13 +19,18 @@ func RegisterRoutes(
 	notificationHandler NotificationHandler,
 	reactionHandler ReactionHandler,
 	safetyHandler SafetyHandler,
+	systemHandler SystemHandler,
 ) {
 
-	v1 := r.Group("/api/v1")
+	r.GET(HealthPath, systemHandler.Health)
+
+	v1 := r.Group("/api/v1", requireValidIDs)
 	if internalAPIKey != "" {
 		v1.Use(middleware.RequireInternalKey(internalAPIKey))
 	}
 	{
+		v1.GET("/config", systemHandler.GetConfig)
+
 		auth := v1.Group("/auth")
 		{
 			auth.GET("/check", authHandler.CheckUsername)

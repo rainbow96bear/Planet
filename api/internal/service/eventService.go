@@ -125,7 +125,10 @@ func (s *eventService) CreateEvent(req *dto.CreateEventRequest) (*dto.CreateEven
 	}, nil
 }
 
-var ErrCopyOwnEvent = errors.New("내 일정은 추가할 수 없습니다")
+var (
+	ErrCopyOwnEvent  = errors.New("내 일정은 추가할 수 없습니다")
+	ErrNotEventOwner = errors.New("내 일정만 바꿀 수 있습니다")
+)
 
 func (s *eventService) visibleEvent(eventID, viewerID string) (*model.Event, error) {
 	// 주소에 적힌 값이라 uuid가 아닐 수 있다. 그대로 조회하면 DB 오류가 된다.
@@ -139,6 +142,20 @@ func (s *eventService) visibleEvent(eventID, viewerID string) (*model.Event, err
 	if err != nil {
 		slog.Error("failed to fetch event", "event_id", eventID, "error", err)
 		return nil, err
+	}
+	return event, nil
+}
+
+// ownEvent는 userID가 고칠 수 있는 자기 일정을 찾는다.
+// 남의 일정이면, 볼 수 있을 때만 권한이 없다고 알리고 볼 수 없으면 없는 일정으로 답한다.
+func (s *eventService) ownEvent(eventID, userID string) (*model.Event, error) {
+	event, err := s.visibleEvent(eventID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if event.UserID != userID {
+		slog.Warn("unauthorized event change attempt", "event_id", eventID, "owner_id", event.UserID, "requester_id", userID)
+		return nil, ErrNotEventOwner
 	}
 	return event, nil
 }
@@ -220,17 +237,9 @@ func (s *eventService) targets(tx *gorm.DB, event *model.Event, scope dto.EventS
 }
 
 func (s *eventService) DeleteEvent(req *dto.DeleteEventRequest) error {
-	event, err := s.eventRepo.GetEventByID(req.ID)
+	event, err := s.ownEvent(req.ID, req.UserID)
 	if err != nil {
-		return errors.New("존재하지 않는 일정입니다")
-	}
-	if event.UserID != req.UserID {
-		slog.Warn("unauthorized event delete attempt",
-			"event_id", req.ID,
-			"owner_id", event.UserID,
-			"requester_id", req.UserID,
-		)
-		return errors.New("권한이 없습니다")
+		return err
 	}
 
 	var ids []string
@@ -310,17 +319,9 @@ func (s *eventService) GetOrbitEventsByMonth(req *dto.GetOrbitEventsByMonthReque
 }
 
 func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEventResponse, error) {
-	existing, err := s.eventRepo.GetEventByID(req.ID)
+	existing, err := s.ownEvent(req.ID, req.UserID)
 	if err != nil {
-		return nil, errors.New("존재하지 않는 일정입니다")
-	}
-	if existing.UserID != req.UserID {
-		slog.Warn("unauthorized event update attempt",
-			"event_id", req.ID,
-			"owner_id", existing.UserID,
-			"requester_id", req.UserID,
-		)
-		return nil, errors.New("권한이 없습니다")
+		return nil, err
 	}
 
 	updated := *existing
@@ -393,17 +394,9 @@ func equalInt(a, b *int) bool {
 }
 
 func (s *eventService) SetCompletion(req *dto.SetCompletionRequest) error {
-	event, err := s.eventRepo.GetEventByID(req.ID)
+	event, err := s.ownEvent(req.ID, req.UserID)
 	if err != nil {
-		return errors.New("존재하지 않는 일정입니다")
-	}
-	if event.UserID != req.UserID {
-		slog.Warn("unauthorized event completion attempt",
-			"event_id", req.ID,
-			"owner_id", event.UserID,
-			"requester_id", req.UserID,
-		)
-		return errors.New("권한이 없습니다")
+		return err
 	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {

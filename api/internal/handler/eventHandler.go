@@ -100,7 +100,7 @@ func (h *eventHandler) DeleteEvent(c *gin.Context) {
 	}
 
 	if err := h.eventSvc.DeleteEvent(&req); err != nil {
-		pkg.FailInternal(c, err)
+		failEventChange(c, err)
 		return
 	}
 	pkg.Success(c, 204, nil)
@@ -172,7 +172,7 @@ func (h *eventHandler) UpdateEvent(c *gin.Context) {
 
 	event, err := h.eventSvc.UpdateEvent(&req)
 	if err != nil {
-		pkg.FailInternal(c, err)
+		failEventChange(c, err)
 		return
 	}
 
@@ -189,8 +189,19 @@ func (h *eventHandler) SetCompletion(c *gin.Context) {
 	req.UserID = c.GetString("userID")
 
 	if err := h.eventSvc.SetCompletion(&req); err != nil {
-		pkg.FailInternal(c, err)
+		failEventChange(c, err)
 		return
 	}
 	c.Status(204)
+}
+
+func failEventChange(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrEventNotFound):
+		pkg.Fail(c, 404, err.Error())
+	case errors.Is(err, service.ErrNotEventOwner):
+		pkg.Fail(c, 403, err.Error())
+	default:
+		pkg.FailInternal(c, err)
+	}
 }

@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ApiError } from '$lib/api/client';
+	import { ApiError, reasonOr } from '$lib/api/client';
 	import { createEvent, updateEvent } from '$lib/api/event';
 	import { push } from '$lib/state/push.svelte';
 	import type { CalendarEvent, EventScope, RepeatFreq, Visibility } from '$lib/types/event';
@@ -168,7 +168,7 @@
 			error =
 				freq && e instanceof ApiError && e.status === 400
 					? e.message
-					: '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+					: reasonOr(e, '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = null;
 		}
 	}
@@ -181,8 +181,8 @@
 		error = '';
 		try {
 			await onDelete(original, scope);
-		} catch {
-			error = '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+		} catch (e) {
+			error = reasonOr(e, '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 			busy = null;
 		}
 	}

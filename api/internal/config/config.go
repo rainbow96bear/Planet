@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -38,6 +39,9 @@ type AppConfig struct {
 	PasswordLogin bool
 	// InternalAPIKey는 웹 서버와 API 서버만 아는 값이다. 있으면 이 값을 보낸 요청만 받는다.
 	InternalAPIKey string
+	// ProfileImageUpload가 꺼져 있으면 새 프로필 사진을 받지 않는다.
+	// 지금은 서버 디스크에만 저장할 수 있어 배포 환경에서는 꺼 둔다.
+	ProfileImageUpload bool
 }
 
 type DBConfig struct {
@@ -91,12 +95,14 @@ func Load() (*Config, error) {
 		return nil, errors.Join(errs...)
 	}
 
+	env := getEnv("APP_ENV", "development")
 	cfg := &Config{
 		App: AppConfig{
-			Port:           getEnv("PORT", "8080"),
-			Env:            getEnv("APP_ENV", "development"),
-			PasswordLogin:  getEnv("PASSWORD_LOGIN", "false") == "true",
-			InternalAPIKey: getEnv("INTERNAL_API_KEY", ""),
+			Port:               getEnv("PORT", "8080"),
+			Env:                env,
+			PasswordLogin:      getEnv("PASSWORD_LOGIN", "false") == "true",
+			InternalAPIKey:     getEnv("INTERNAL_API_KEY", ""),
+			ProfileImageUpload: getEnv("PROFILE_IMAGE_UPLOAD", strconv.FormatBool(env != "production")) == "true",
 		},
 		DB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),

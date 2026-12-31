@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ContactLine from '$lib/components/ContactLine.svelte';
+	import LegalLinks from '$lib/components/LegalLinks.svelte';
 	import LoginButtons from '$lib/components/LoginButtons.svelte';
 	import type { PageData } from './$types';
 
@@ -17,7 +18,7 @@
 			<p><b>이용이 정지된 계정입니다.</b></p>
 			{#if data.disabled.reason}<p>이유: {data.disabled.reason}</p>{/if}
 			<p>정지된 동안 다른 사람에게 일정이 보이지 않습니다. 일정은 지워지지 않습니다.</p>
-			<ContactLine email={data.disabled.email} subject="Planet 계정 정지 문의" />
+			<ContactLine email={data.operator.email} subject="Planet 계정 정지 문의" />
 		</div>
 	{:else if data.error === 'state'}
 		<p class="alert" role="alert">
@@ -31,6 +32,8 @@
 	<LoginButtons />
 	<p class="hint">처음이라면 로그인한 뒤 프로필을 만듭니다.</p>
 </div>
+
+<LegalLinks />
 
 <style>
 	.card {

@@ -7,6 +7,9 @@
 	import { validateNickname } from '$lib/utils/validation';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import TermsAgreement from '$lib/components/TermsAgreement.svelte';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
 
 	let username = $state('');
 	let nickname = $state('');
@@ -133,21 +136,23 @@
 	<h1 class="page-title">프로필 만들기</h1>
 
 	<form class="form" onsubmit={handleSubmit} novalidate>
-		<div class="photo">
-			<Avatar name={nickname || '?'} src={profileImagePreview} size={72} />
-			<label class="btn">
-				{profileImagePreview ? '사진 변경' : '사진 추가 (선택)'}
-				<input
-					class="sr-only"
-					type="file"
-					accept="image/jpeg,image/png,image/webp,image/gif"
-					onchange={onProfileImageChange}
-				/>
-			</label>
-			{#if profileImagePreview}
-				<button type="button" class="btn danger" onclick={removeProfileImage}>삭제</button>
-			{/if}
-		</div>
+		{#if data.canUploadImage}
+			<div class="photo">
+				<Avatar name={nickname || '?'} src={profileImagePreview} size={72} />
+				<label class="btn">
+					{profileImagePreview ? '사진 변경' : '사진 추가 (선택)'}
+					<input
+						class="sr-only"
+						type="file"
+						accept="image/jpeg,image/png,image/webp,image/gif"
+						onchange={onProfileImageChange}
+					/>
+				</label>
+				{#if profileImagePreview}
+					<button type="button" class="btn danger" onclick={removeProfileImage}>삭제</button>
+				{/if}
+			</div>
+		{/if}
 		{#if profileImageError}<p class="alert" role="alert">{profileImageError}</p>{/if}
 
 		<label class="field">
