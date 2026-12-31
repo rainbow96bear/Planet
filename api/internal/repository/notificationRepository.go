@@ -13,6 +13,8 @@ type NotificationRepository interface {
 	// DeleteByEventIDs는 일정에 딸린 알림을 모두 지운다.
 	DeleteByEventIDs(tx *gorm.DB, eventIDs []string) error
 	DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID string) error
+	// DeleteBetween은 두 사람이 서로에게 만든 알림을 모두 지운다.
+	DeleteBetween(tx *gorm.DB, a, b string) error
 	FindByReceiverID(receiverID string) ([]*model.Notification, error)
 	CountUnread(receiverID string) (int64, error)
 	MarkAllAsRead(receiverID string) error
@@ -66,6 +68,12 @@ func (r *notificationRepository) DeleteOrbit(tx *gorm.DB, orbiterID, orbitedID s
 		Where("(receiver_id = ? AND actor_id = ? AND type IN ?) OR (receiver_id = ? AND actor_id = ? AND type = ?)",
 			orbitedID, orbiterID, []model.NotificationType{model.NotificationTypeOrbitEntered, model.NotificationTypeOrbitRequested},
 			orbiterID, orbitedID, model.NotificationTypeOrbitAccepted).
+		Delete(&model.Notification{}).Error
+}
+
+func (r *notificationRepository) DeleteBetween(tx *gorm.DB, a, b string) error {
+	return r.getDB(tx).
+		Where("(receiver_id = ? AND actor_id = ?) OR (receiver_id = ? AND actor_id = ?)", a, b, b, a).
 		Delete(&model.Notification{}).Error
 }
 

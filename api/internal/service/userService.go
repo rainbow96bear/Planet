@@ -25,6 +25,7 @@ type userService struct {
 	db               *gorm.DB
 	userRepo         repository.UserRepository
 	orbitRepo        repository.OrbitRepository
+	blockRepo        repository.BlockRepository
 	eventRepo        repository.EventRepository
 	feedRepo         repository.FeedRepository
 	notificationRepo repository.NotificationRepository
@@ -35,6 +36,7 @@ func NewUserService(
 	db *gorm.DB,
 	userRepo repository.UserRepository,
 	orbitRepo repository.OrbitRepository,
+	blockRepo repository.BlockRepository,
 	eventRepo repository.EventRepository,
 	feedRepo repository.FeedRepository,
 	notificationRepo repository.NotificationRepository,
@@ -45,6 +47,7 @@ func NewUserService(
 		db:               db,
 		userRepo:         userRepo,
 		orbitRepo:        orbitRepo,
+		blockRepo:        blockRepo,
 		eventRepo:        eventRepo,
 		feedRepo:         feedRepo,
 		notificationRepo: notificationRepo,
@@ -60,6 +63,17 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 	if err != nil {
 		slog.Error("failed to fetch user profile", "username", req.Username, "error", err)
 		return nil, err
+	}
+	if req.RequesterUserId != "" {
+		// 나를 차단한 사람은 없는 사람과 똑같이 보인다.
+		blocked, err := s.blockRepo.Exists(nil, user.ID, req.RequesterUserId)
+		if err != nil {
+			slog.Error("failed to check block", "requester_id", req.RequesterUserId, "target_id", user.ID, "error", err)
+			return nil, err
+		}
+		if blocked {
+			return nil, ErrUserNotFound
+		}
 	}
 	return s.buildProfile(&user, req.RequesterUserId)
 }
@@ -92,8 +106,13 @@ func (s *userService) buildProfile(user *model.User, requesterID string) (*dto.G
 
 	isOwner := user.ID == requesterID
 
-	orbitStatus := model.OrbitStatusNone
+	orbitStatus, isBlocked := model.OrbitStatusNone, false
 	if requesterID != "" && !isOwner {
+		isBlocked, err = s.blockRepo.Exists(nil, requesterID, user.ID)
+		if err != nil {
+			slog.Error("failed to check block", "requester_id", requesterID, "target_id", user.ID, "error", err)
+			return nil, err
+		}
 		orbitStatus, err = s.orbitRepo.GetStatus(nil, requesterID, user.ID)
 		if err != nil {
 			slog.Error("failed to check orbit status",
@@ -113,6 +132,7 @@ func (s *userService) buildProfile(user *model.User, requesterID string) (*dto.G
 		IsOwner:       isOwner,
 		OrbitStatus:   orbitStatus,
 		OrbitApproval: user.OrbitApproval,
+		IsBlocked:     isBlocked,
 		Gravity:       gravity,
 		Orbit:         orbit,
 	}, nil

@@ -60,6 +60,8 @@ func main() {
 		&model.Reaction{},
 		&model.Session{},
 		&model.PushSubscription{},
+		&model.Block{},
+		&model.Report{},
 	); err != nil {
 		if strings.Contains(err.Error(), "already exists") {
 			slog.Info("migration skipped (already exists)")
@@ -90,6 +92,8 @@ func main() {
 	sessionRepo := repository.NewSessionRepository(db)
 	reactionRepo := repository.NewReactionRepository(db)
 	pushRepo := repository.NewPushRepository(db)
+	blockRepo := repository.NewBlockRepository(db)
+	reportRepo := repository.NewReportRepository(db)
 
 	oauthVerifier := oauth.NewVerifier(oauth.Credentials(cfg.Kakao), oauth.Credentials(cfg.Naver))
 
@@ -108,12 +112,14 @@ func main() {
 
 	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier, sessionRepo)
 	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo, notificationRepo)
-	userSvc := service.NewUserService(db, userRepo, orbitRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
-	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, notificationRepo, pushSvc)
+	userSvc := service.NewUserService(db, userRepo, orbitRepo, blockRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
+	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, blockRepo, notificationRepo, pushSvc)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)
 	feedSvc := service.NewFeedService(db, feedRepo)
 	notificationSvc := service.NewNotificationService(db, notificationRepo, userRepo, eventRepo)
 	reactionSvc := service.NewReactionService(db, reactionRepo, eventRepo, notificationRepo, pushSvc)
+	blockSvc := service.NewBlockService(db, userRepo, blockRepo, orbitRepo, notificationRepo)
+	reportSvc := service.NewReportService(reportRepo, userRepo, eventRepo)
 	reminderSvc := service.NewReminderService(db, eventRepo, notificationRepo, pushSvc)
 
 	authHandler := handler.NewAuthHandler(authSvc)
@@ -124,6 +130,7 @@ func main() {
 	feedHandler := handler.NewFeedHandler(feedSvc)
 	notificationHandler := handler.NewNotificationHandler(notificationSvc, pushSvc)
 	reactionHandler := handler.NewReactionHandler(reactionSvc)
+	safetyHandler := handler.NewSafetyHandler(blockSvc, reportSvc)
 
 	// gin.Default()의 텍스트 포맷 Logger 미들웨어 대신 slog 기반 요청 로거를 사용해서
 	// 서버 전체 로그 포맷을 일관되게 유지한다 (Cloud Run 등에서 로그 수집 시 유리).
@@ -162,6 +169,7 @@ func main() {
 		feedHandler,
 		notificationHandler,
 		reactionHandler,
+		safetyHandler,
 	)
 
 	srv := &http.Server{

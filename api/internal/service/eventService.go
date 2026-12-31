@@ -164,6 +164,7 @@ func (s *eventService) GetEvent(eventID, viewerID string) (*dto.EventDetailRespo
 			IsCompleted: event.IsCompleted,
 			Visibility:  event.Visibility,
 		},
+		OwnerID:           event.UserID,
 		OwnerUsername:     event.User.Username,
 		OwnerNickname:     event.User.Nickname,
 		OwnerProfileImage: event.User.ProfileImage,

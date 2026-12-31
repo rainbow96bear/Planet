@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { enterOrbit, leaveOrbit } from '$lib/api/user';
 	import Calendar from '$lib/components/Calendar.svelte';
+	import { unblockUser } from '$lib/api/safety';
 	import ProfileHeader from '$lib/components/ProfileHeader.svelte';
+	import SafetyMenu from '$lib/components/SafetyMenu.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { OrbitStatus } from '$lib/types/user';
 	import type { PageData } from './$types';
@@ -54,6 +56,20 @@
 			return 'none';
 		});
 	}
+
+	async function handleUnblock() {
+		busy = true;
+		errorMessage = '';
+		try {
+			await unblockUser(profile.id);
+			await invalidateAll();
+			toast.show('차단을 해제했습니다.');
+		} catch (e) {
+			errorMessage = e instanceof Error ? e.message : '처리에 실패했습니다.';
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
 <svelte:head><title>{profile.nickname} (@{profile.username}) · Planet</title></svelte:head>
@@ -65,20 +81,37 @@
 		{busy}
 		onEnterOrbit={handleEnter}
 		onLeaveOrbit={handleLeave}
+		onUnblock={handleUnblock}
+		menu={data.user && !profile.is_owner ? menu : undefined}
 	/>
+	{#snippet menu()}
+		<SafetyMenu
+			user={profile}
+			target={{ type: 'user', id: profile.id }}
+			blocked={profile.is_blocked}
+			onBlocked={invalidateAll}
+		/>
+	{/snippet}
 	{#if errorMessage}<p class="alert" role="alert">{errorMessage}</p>{/if}
 
-	<!-- 다른 사람의 프로필로 이동하면 달력 상태를 새로 시작한다. -->
-	{#key profile.id}
-		<Calendar
-			bind:this={calendar}
-			userid={profile.id}
-			isOwner={profile.is_owner}
-			title={profile.is_owner ? '내 일정' : `${profile.nickname}님의 일정`}
-			owner={profile.is_owner ? undefined : profile.nickname}
-			initial={data.calendar}
-		/>
-	{/key}
+	{#if profile.is_blocked}
+		<div class="card empty">
+			<strong>차단한 사용자입니다</strong>
+			<span>차단을 해제하기 전에는 서로의 일정을 볼 수 없습니다.</span>
+		</div>
+	{:else}
+		<!-- 다른 사람의 프로필로 이동하면 달력 상태를 새로 시작한다. -->
+		{#key profile.id}
+			<Calendar
+				bind:this={calendar}
+				userid={profile.id}
+				isOwner={profile.is_owner}
+				title={profile.is_owner ? '내 일정' : `${profile.nickname}님의 일정`}
+				owner={profile.is_owner ? undefined : profile.nickname}
+				initial={data.calendar}
+			/>
+		{/key}
+	{/if}
 </div>
 
 <style>

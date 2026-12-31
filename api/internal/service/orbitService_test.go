@@ -16,8 +16,8 @@ func TestOrbitApproval(t *testing.T) {
 	users := repository.NewUserRepository(db)
 	orbits := repository.NewOrbitRepository(db)
 	notifications := repository.NewNotificationRepository(db)
-	svc := NewOrbitService(db, users, orbits, notifications, &fakePusher{})
-	userSvc := NewUserService(db, users, orbits, nil, nil, notifications, nil)
+	svc := NewOrbitService(db, users, orbits, repository.NewBlockRepository(db), notifications, &fakePusher{})
+	userSvc := NewUserService(db, users, orbits, repository.NewBlockRepository(db), nil, nil, notifications, nil)
 
 	newUser := func(name string) string {
 		t.Helper()

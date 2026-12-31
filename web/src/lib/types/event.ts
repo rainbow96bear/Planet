@@ -17,6 +17,7 @@ export interface CalendarEvent {
 
 // 일정 상세 페이지. 완료 여부, 반복, 알림은 본인일 때만 의미가 있다.
 export interface EventDetail extends CalendarEvent {
+	owner_id: string;
 	owner_username: string;
 	owner_nickname: string;
 	owner_profile_image: string;
