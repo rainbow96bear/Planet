@@ -1,5 +1,13 @@
 <script lang="ts">
-	let { name, src, size = 40 }: { name: string; src?: string | null; size?: number } = $props();
+	import { page } from '$app/state';
+	import { personTone } from '$lib/utils/personTone';
+
+	let {
+		name,
+		src,
+		size = 40,
+		me = name === page.data.user?.nickname
+	}: { name: string; src?: string | null; size?: number; me?: boolean } = $props();
 
 	// 이미지를 불러오지 못하면 이름 첫 글자로 바꾼다.
 	let failedSrc = $state<string | null>(null);
@@ -16,7 +24,7 @@
 	/>
 {:else}
 	<span
-		class="avatar"
+		class="avatar tone-{me ? 'self' : personTone(name)}"
 		style:width="{size}px"
 		style:height="{size}px"
 		style:font-size="{size * 0.42}px"
@@ -30,9 +38,9 @@
 		flex-shrink: 0;
 		align-items: center;
 		justify-content: center;
-		background: rgba(var(--planet-primary-rgb), 0.16);
+		background: var(--tone-bg, var(--surface-alt));
 		border-radius: 50%;
-		color: var(--planet-primary-text);
+		color: var(--tone-text);
 		font-weight: 700;
 		object-fit: cover;
 	}

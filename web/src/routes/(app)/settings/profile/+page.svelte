@@ -4,10 +4,12 @@
 	import { resolve } from '$app/paths';
 	import { logout } from '$lib/api/auth';
 	import { deleteProfileImage, updateProfile, uploadProfileImage } from '$lib/api/user';
+	import AccountPage from '$lib/components/AccountPage.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import InstallCard from '$lib/components/InstallCard.svelte';
+	import { toast } from '$lib/state/toast.svelte';
 	import { validateNickname } from '$lib/utils/validation';
 	import type { PageData } from './$types';
 
@@ -21,7 +23,6 @@
 
 	let busy = $state<'save' | 'image' | 'logout' | null>(null);
 	let error = $state('');
-	let saved = $state(false);
 	let deleting = $state(false);
 
 	const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -31,7 +32,6 @@
 		if (busy) return;
 		busy = kind;
 		error = '';
-		saved = false;
 		try {
 			await action();
 		} catch (e) {
@@ -51,6 +51,7 @@
 			if (file.size > MAX_IMAGE_SIZE) throw new Error('이미지 크기는 5MB 이하여야 합니다.');
 			await uploadProfileImage(user.id, file);
 			await invalidate('app:user');
+			toast.show('사진을 바꿨습니다.');
 		});
 	}
 
@@ -68,7 +69,7 @@
 			if (invalid) throw new Error(invalid);
 			await updateProfile(user.id, { nickname: nickname.trim(), orbit_approval: orbitApproval });
 			await invalidate('app:user');
-			saved = true;
+			toast.show('저장했습니다.');
 		});
 	}
 
@@ -82,13 +83,7 @@
 
 <svelte:head><title>프로필 수정 · Planet</title></svelte:head>
 
-<div class="page narrow">
-	<div class="page-head start">
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()로 만든 경로 -->
-		<a href={profilePath} class="icon-btn" aria-label="프로필로 돌아가기"><Icon name="left" /></a>
-		<h1 class="page-title">프로필 수정</h1>
-	</div>
-
+<AccountPage title="프로필 수정" back={profilePath} backLabel="프로필로 돌아가기">
 	<form class="card form" onsubmit={handleSubmit} novalidate>
 		<div class="photo">
 			<Avatar name={user.nickname} src={user.profile_image} size={72} />
@@ -143,15 +138,14 @@
 		</div>
 
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
-		{#if saved}<p class="alert success" role="status">저장했습니다.</p>{/if}
 
-		<button class="btn primary block" disabled={busy !== null}>
+		<button class="btn primary block save" disabled={busy !== null}>
 			{#if busy === 'save'}<span class="spinner"></span>{/if}
 			저장
 		</button>
 	</form>
 
-	<a class="card link" href={resolve('/settings/notifications')}>
+	<a class="card link phone" href={resolve('/settings/notifications')}>
 		<Icon name="bell" />
 		<span class="field-label">알림 설정</span>
 		<Icon name="right" size={18} />
@@ -165,18 +159,13 @@
 			>계정 삭제</button
 		>
 	</div>
-</div>
+</AccountPage>
 
 {#if deleting}
 	<DeleteAccountModal username={user.username} onClose={() => (deleting = false)} />
 {/if}
 
 <style>
-	.start {
-		justify-content: flex-start;
-		gap: var(--space-2xs);
-		margin-left: calc(var(--space-sm) * -1);
-	}
 	.photo,
 	.photo-actions {
 		display: flex;
@@ -202,12 +191,30 @@
 		padding: 0 var(--space-md);
 		color: var(--text-secondary);
 	}
-	.link:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.link:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.link .field-label {
 		flex: 1;
 		color: var(--text-primary);
+	}
+	.save {
+		align-self: flex-end;
+	}
+	@media (min-width: 641px) {
+		.save {
+			width: auto;
+			min-width: 120px;
+			min-height: 44px;
+		}
+	}
+	/* PC에서는 왼쪽 메뉴에 있다. */
+	@media (min-width: 901px) {
+		.phone {
+			display: none;
+		}
 	}
 	.install {
 		margin-top: var(--space-md);

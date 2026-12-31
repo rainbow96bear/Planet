@@ -33,17 +33,30 @@
 		pointer-events: none;
 	}
 	/* 카카오 · 네이버 로그인 버튼 지정 색상 */
-	.kakao,
-	.kakao:hover:not(:disabled) {
+	.kakao {
 		background: #fee500;
 		border-color: #fee500;
 		color: rgba(0, 0, 0, 0.85);
 	}
-	.naver,
-	.naver:hover:not(:disabled) {
+	@media (hover: hover) {
+		.kakao:hover:not(:disabled) {
+			background: #fee500;
+			border-color: #fee500;
+			color: rgba(0, 0, 0, 0.85);
+		}
+	}
+	.naver {
 		background: #03c75a;
 		border-color: #03c75a;
 		color: #fff;
 		font-weight: 700;
+	}
+	@media (hover: hover) {
+		.naver:hover:not(:disabled) {
+			background: #03c75a;
+			border-color: #03c75a;
+			color: #fff;
+			font-weight: 700;
+		}
 	}
 </style>

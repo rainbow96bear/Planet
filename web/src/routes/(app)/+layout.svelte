@@ -6,6 +6,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import Toast from '$lib/components/Toast.svelte';
 	import { push } from '$lib/state/push.svelte';
 	import { refreshUnread, unread } from '$lib/state/unread.svelte';
 	import { loginPath } from '$lib/utils/login';
@@ -63,6 +64,9 @@
 		<nav class="links" aria-label="주요 메뉴">
 			{#if user}<a href={resolve('/')} aria-current={current(resolve('/'))}>홈</a>{/if}
 			<a href={resolve('/explore')} aria-current={current(resolve('/explore'))}>탐색</a>
+			{#if user}
+				<a href={resolve('/orbiters')} aria-current={current(resolve('/orbiters'))}>Orbit 관리</a>
+			{/if}
 		</nav>
 
 		<form class="search" role="search" onsubmit={handleSearch}>
@@ -99,6 +103,8 @@
 <main id="main">
 	{@render children()}
 </main>
+
+<Toast />
 
 {#if user}
 	<nav class="tabbar" aria-label="하단 메뉴">
@@ -166,10 +172,13 @@
 		color: var(--text-secondary);
 		font-weight: 600;
 	}
-	.links a:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.links a:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.links a[aria-current] {
+		background: var(--surface-hover);
 		color: var(--text-primary);
 	}
 	.search {
@@ -201,6 +210,14 @@
 	}
 	main {
 		padding-bottom: var(--tabbar-height);
+	}
+	@media (max-width: 800px) {
+		.inner {
+			gap: var(--space-sm);
+		}
+		.search {
+			width: 180px;
+		}
 	}
 	@media (max-width: 640px) {
 		.inner {
@@ -236,6 +253,9 @@
 			color: var(--text-secondary);
 			font-size: 0.6875rem;
 			font-weight: 600;
+		}
+		.tabbar a:active {
+			opacity: 0.6;
 		}
 		.tabbar a[aria-current] {
 			color: var(--planet-primary-text);

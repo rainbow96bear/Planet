@@ -32,7 +32,7 @@ func (h *searchHandler) SearchUsers(c *gin.Context) {
 	req.RequesterUserId = c.GetString("userID")
 	users, err := h.searchSvc.SearchUsers(&req)
 	if err != nil {
-		pkg.Fail(c, 500, err.Error())
+		pkg.FailInternal(c, err)
 		return
 	}
 

@@ -1,16 +1,32 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Calendar from '$lib/components/Calendar.svelte';
 	import InstallCard from '$lib/components/InstallCard.svelte';
 	import Landing from '$lib/components/Landing.svelte';
+	import StartGuide from '$lib/components/StartGuide.svelte';
 	import { install } from '$lib/state/install.svelte';
+	import { readFlag, writeFlag } from '$lib/utils/stored';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	let calendar = $state<Calendar>();
+
+	// 이번 달에 볼 일정이 하나도 없는 사용자에게 시작하는 방법을 안내한다. 닫으면 다시 나오지 않는다.
+	const START_KEY = 'planet:start';
+	const isEmpty = untrack(
+		() => data.calendar?.events?.length === 0 && data.calendar.orbitEvents?.length === 0
+	);
+	let guide = $state(isEmpty && readFlag(START_KEY) === null);
+	let added = $state(false);
+
+	function closeGuide() {
+		guide = false;
+		writeFlag(START_KEY, 'closed');
+	}
 
 	// 하단 메뉴의 "추가"는 /?new=1, 일정 알림은 /?date=2026-12-30으로 온다.
 	// 새로고침해도 다시 적용되지 않도록 주소에서 지운다.
@@ -37,8 +53,12 @@
 {#if data.user && data.calendar}
 	<div class="page">
 		<h1 class="sr-only">내 캘린더</h1>
-		{#if install.suggested}
-			<div class="install"><InstallCard onClose={() => install.dismiss()} /></div>
+		{#if guide}
+			<div class="notice">
+				<StartGuide {added} onAdd={() => calendar?.openNew()} onClose={closeGuide} />
+			</div>
+		{:else if install.suggested}
+			<div class="notice"><InstallCard onClose={() => install.dismiss()} /></div>
 		{/if}
 		<Calendar
 			bind:this={calendar}
@@ -46,6 +66,7 @@
 			isOwner
 			title="내 일정"
 			initial={data.calendar}
+			onCreated={() => (added = true)}
 		/>
 	</div>
 {:else}
@@ -53,12 +74,12 @@
 {/if}
 
 <style>
-	.install {
+	.notice {
 		margin-bottom: var(--space-md);
 	}
 	@media (max-width: 640px) {
 		/* 달력이 위쪽 여백만큼 올라오므로 그만큼 더 띄운다. */
-		.install {
+		.notice {
 			margin-bottom: calc(var(--space-md) + var(--space-sm));
 		}
 	}

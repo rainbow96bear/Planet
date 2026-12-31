@@ -6,14 +6,17 @@
 		$props();
 
 	// <dialog>를 쓰면 포커스 가두기와 Esc 닫기를 브라우저가 처리한다.
+	// 그대로 두면 첫 요소인 닫기 버튼에 초점이 가므로, data-autofocus를 준 입력칸이나 창 자체로 옮긴다.
 	function open(dialog: HTMLDialogElement) {
 		dialog.showModal();
+		(dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus();
 	}
 </script>
 
 <dialog
 	{@attach open}
 	aria-label={title}
+	tabindex="-1"
 	oncancel={(e) => {
 		e.preventDefault();
 		onClose();
@@ -32,7 +35,7 @@
 <style>
 	dialog {
 		width: calc(100% - var(--space-2xl));
-		max-width: 440px;
+		max-width: 460px;
 		max-height: calc(100dvh - var(--space-3xl));
 		padding: 0;
 		overflow-y: auto;
@@ -42,6 +45,9 @@
 		border-radius: var(--radius-lg);
 		color: inherit;
 		box-shadow: var(--shadow-xl);
+	}
+	dialog:focus {
+		outline: none;
 	}
 	dialog::backdrop {
 		background: rgba(34, 58, 94, 0.4);

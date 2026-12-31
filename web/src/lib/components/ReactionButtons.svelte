@@ -16,8 +16,22 @@
 	} = $props();
 
 	const REACTIONS = [
-		{ type: 'like', icon: '♥', label: '좋아요', on: 'is_liked', count: 'like_count' },
-		{ type: 'cheer', icon: '🔥', label: '응원', on: 'is_cheered', count: 'cheer_count' }
+		{
+			type: 'like',
+			icon: '♥',
+			label: '좋아요',
+			tone: 'coral',
+			on: 'is_liked',
+			count: 'like_count'
+		},
+		{
+			type: 'cheer',
+			icon: '🔥',
+			label: '응원',
+			tone: 'amber',
+			on: 'is_cheered',
+			count: 'cheer_count'
+		}
 	] as const satisfies { type: ReactionType; [key: string]: string }[];
 
 	let pending = $state<ReactionType | null>(null);
@@ -51,7 +65,7 @@
 <div class="reactions">
 	{#each REACTIONS as r (r.type)}
 		<button
-			class={r.type}
+			class="tone-{r.tone}"
 			aria-pressed={reactions[r.on]}
 			aria-label="{r.label} {reactions[r.count]}"
 			onclick={() => toggle(r)}
@@ -82,18 +96,15 @@
 		color: var(--text-secondary);
 		font-size: 0.8125rem;
 	}
-	.reactions button:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.reactions button:hover {
+			background: var(--surface-hover);
+		}
 	}
-	.like[aria-pressed='true'] {
-		background: rgba(var(--planet-secondary-rgb), 0.1);
-		border-color: rgba(var(--planet-secondary-rgb), 0.4);
-		color: var(--danger-text);
-	}
-	.cheer[aria-pressed='true'] {
-		background: rgba(var(--planet-highlight-rgb), 0.18);
-		border-color: rgba(var(--planet-highlight-rgb), 0.6);
-		color: #7a5700;
+	.reactions [aria-pressed='true'] {
+		background: var(--tone-bg);
+		border-color: var(--tone-dot);
+		color: var(--tone-text);
 	}
 	@media (max-width: 640px) {
 		.reactions button {

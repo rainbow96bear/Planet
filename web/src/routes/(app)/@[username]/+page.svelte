@@ -4,6 +4,7 @@
 	import { enterOrbit, leaveOrbit } from '$lib/api/user';
 	import Calendar from '$lib/components/Calendar.svelte';
 	import ProfileHeader from '$lib/components/ProfileHeader.svelte';
+	import { toast } from '$lib/state/toast.svelte';
 	import type { OrbitStatus } from '$lib/types/user';
 	import type { PageData } from './$types';
 
@@ -34,7 +35,11 @@
 			await goto(resolve('/login'));
 			return;
 		}
-		await changeOrbit(() => enterOrbit(profile.id));
+		await changeOrbit(async () => {
+			const status = await enterOrbit(profile.id);
+			toast.show(status === 'pending' ? 'Orbit을 요청했습니다.' : '이제 일정을 함께 봅니다.');
+			return status;
+		});
 	}
 
 	async function handleLeave() {
@@ -70,6 +75,7 @@
 			userid={profile.id}
 			isOwner={profile.is_owner}
 			title={profile.is_owner ? '내 일정' : `${profile.nickname}님의 일정`}
+			owner={profile.is_owner ? undefined : profile.nickname}
 			initial={data.calendar}
 		/>
 	{/key}

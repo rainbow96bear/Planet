@@ -75,8 +75,10 @@
 		gap: var(--space-sm);
 		padding: var(--space-xs) var(--space-sm);
 	}
-	.event:hover {
-		background: var(--surface-hover);
+	@media (hover: hover) {
+		.event:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.event .person-text {
 		flex: 1;
