@@ -199,7 +199,7 @@
 			<input
 				class="input"
 				bind:value={title}
-				use:focusOnOpen
+				{@attach focusOnOpen}
 				maxlength={100}
 				placeholder="예: 저녁 약속"
 				autocomplete="off"

@@ -23,13 +23,12 @@
 <div class="week">
 	{#each dates as d (d.getTime())}
 		<button
-			class:selected={isSameDay(d, selected)}
-			class:today={isSameDay(d, today)}
+			class={{ selected: isSameDay(d, selected), today: isSameDay(d, today) }}
 			aria-pressed={isSameDay(d, selected)}
 			aria-label={formatDay(d)}
 			onclick={() => onSelect(d)}
 		>
-			<span class="dow" class:sun={d.getDay() === 0} class:sat={d.getDay() === 6}
+			<span class={['dow', { sun: d.getDay() === 0, sat: d.getDay() === 6 }]}
 				>{WEEKDAYS[d.getDay()]}</span
 			>
 			<span class="num">{d.getDate()}</span>

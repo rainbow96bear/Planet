@@ -1,11 +1,11 @@
 import {
-	GO_API_URL,
 	KAKAO_REDIRECT_URI,
 	KAKAO_REST_API_KEY,
 	NAVER_CLIENT_ID,
 	NAVER_REDIRECT_URI
 } from '$env/static/private';
 import { redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
+import { callApi } from './api';
 import { setSessionCookies } from './fetchWithRefresh';
 import { takeNext } from './loginNext';
 
@@ -64,7 +64,7 @@ export async function handleOAuthCallback(
 	if (!state || !savedState || state !== savedState) redirect(302, '/login?error=state');
 
 	// code 검증과 사용자 ID 조회는 Go 백엔드가 제공자에게 직접 한다.
-	const res = await fetch(`${GO_API_URL}/api/v1/auth/login/oauth`, {
+	const res = await callApi(fetch, '/auth/login/oauth', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ provider, code, state })

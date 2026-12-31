@@ -23,8 +23,26 @@ function previewTags(origin: string, html: string): string {
 	return tags.join('\n\t\t');
 }
 
-export const handle: Handle = ({ event, resolve }) =>
-	resolve(event, {
+const SECURITY_HEADERS = {
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+	'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+	'Cross-Origin-Opener-Policy': 'same-origin'
+};
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event, {
 		transformPageChunk: ({ html }) =>
 			html.replace('%planet.preview%', () => previewTags(event.url.origin, html))
 	});
+
+	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+	// 한 번 접속한 브라우저는 1년 동안 https로만 연결한다.
+	if (event.url.protocol === 'https:') {
+		response.headers.set('Strict-Transport-Security', 'max-age=31536000');
+	}
+	// 일정과 프로필이 브라우저나 중간 서버에 저장되지 않게 한다.
+	if (event.url.pathname.startsWith('/api/')) response.headers.set('Cache-Control', 'no-store');
+	return response;
+};

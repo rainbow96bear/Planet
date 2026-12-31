@@ -12,7 +12,7 @@
 </script>
 
 <dialog
-	use:open
+	{@attach open}
 	aria-label={title}
 	oncancel={(e) => {
 		e.preventDefault();

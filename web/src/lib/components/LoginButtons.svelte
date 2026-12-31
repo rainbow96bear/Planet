@@ -7,7 +7,7 @@
 <!-- 뒤로 가기로 돌아왔을 때 버튼이 잠긴 채 남지 않게 한다. -->
 <svelte:window onpageshow={() => (leaving = false)} />
 
-<div class="buttons" class:leaving>
+<div class={['buttons', { leaving }]}>
 	<a
 		class="btn block kakao"
 		data-sveltekit-reload

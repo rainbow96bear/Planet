@@ -1,11 +1,11 @@
-import { GO_API_URL } from '$env/static/private';
 import type { Cookies } from '@sveltejs/kit';
+import { callApi } from './api';
 
 async function refreshSession(cookies: Cookies, fetchFn: typeof fetch): Promise<string | null> {
 	const refreshToken = cookies.get('refresh_token');
 	if (!refreshToken) return null;
 
-	const res = await fetchFn(`${GO_API_URL}/api/v1/auth/refresh`, {
+	const res = await callApi(fetchFn, '/auth/refresh', {
 		method: 'POST',
 		headers: { Authorization: `Bearer ${refreshToken}` }
 	});
@@ -55,7 +55,7 @@ export async function fetchWithRefresh(
 	const call = (token: string | null | undefined) => {
 		const headers = new Headers(options.headers);
 		if (token) headers.set('Authorization', `Bearer ${token}`);
-		return fetchFn(`${GO_API_URL}/api/v1${path}`, { ...options, headers });
+		return callApi(fetchFn, path, { ...options, headers });
 	};
 
 	// access_token 쿠키가 만료돼 사라졌으면 먼저 갱신한다. 그대로 호출하면

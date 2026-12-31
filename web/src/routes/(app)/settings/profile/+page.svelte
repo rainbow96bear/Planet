@@ -93,7 +93,7 @@
 		<div class="photo">
 			<Avatar name={user.nickname} src={user.profile_image} size={72} />
 			<div class="photo-actions">
-				<label class="btn" class:off={busy !== null}>
+				<label class={['btn', { off: busy !== null }]}>
 					{#if busy === 'image'}<span class="spinner"></span>{/if}
 					사진 변경
 					<input

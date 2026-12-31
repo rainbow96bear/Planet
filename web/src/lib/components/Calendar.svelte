@@ -180,7 +180,7 @@
 </script>
 
 <div class="calendar">
-	<section class="board" class:week={mobileView === 'week'}>
+	<section class={['board', { week: mobileView === 'week' }]}>
 		<header>
 			<div class="nav">
 				<button class="icon-btn" aria-label="이전 달" onclick={() => moveMonth(-1)}

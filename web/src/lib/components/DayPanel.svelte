@@ -56,7 +56,7 @@
 			{:else}
 				<ul class="list">
 					{#each events as event (event.id)}
-						<li class="row" class:done={event.is_completed}>
+						<li class={['row', { done: event.is_completed }]}>
 							{#if isOwner}
 								<button
 									class="check"
