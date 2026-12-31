@@ -177,6 +177,7 @@ func (s *eventService) GetEvent(eventID, viewerID string) (*dto.EventDetailRespo
 	switch {
 	case res.IsOwner:
 		res.RemindBefore, res.SeriesID = event.RemindBefore, event.SeriesID
+		res.Hidden, res.HiddenReason = event.HiddenAt != nil, event.HiddenReason
 	case viewerID != "":
 		if res.IsCopied, err = s.eventRepo.HasCopy(viewerID, eventID); err != nil {
 			slog.Error("failed to check copied event", "event_id", eventID, "user_id", viewerID, "error", err)
@@ -288,6 +289,7 @@ func (s *eventService) GetEventsByMonth(req *dto.GetEventsByMonthRequest) ([]*dt
 		if event.UserID == req.RequesterUserId {
 			result[i].RemindBefore = event.RemindBefore
 			result[i].SeriesID = event.SeriesID
+			result[i].Hidden = event.HiddenAt != nil
 		}
 	}
 	return result, nil
@@ -357,6 +359,7 @@ func (s *eventService) UpdateEvent(req *dto.UpdateEventRequest) (*dto.UpdateEven
 		Visibility:   updated.Visibility,
 		RemindBefore: updated.RemindBefore,
 		SeriesID:     updated.SeriesID,
+		Hidden:       updated.HiddenAt != nil,
 	}, nil
 }
 

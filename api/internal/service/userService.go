@@ -75,6 +75,9 @@ func (s *userService) GetProfile(req *dto.GetProfileRequest) (*dto.GetProfileRes
 			return nil, ErrUserNotFound
 		}
 	}
+	if user.UserStatus != model.UserStatusActive && user.ID != req.RequesterUserId {
+		return nil, ErrUserUnavailable
+	}
 	return s.buildProfile(&user, req.RequesterUserId)
 }
 

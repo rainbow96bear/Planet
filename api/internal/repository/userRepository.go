@@ -20,7 +20,7 @@ type UserRepository interface {
 	UpdateProfileImage(tx *gorm.DB, userID string, avatarURL string) error
 	// UpdatePushSettings는 받은 컬럼만 바꾼다. 예: {"push_orbit": false}
 	UpdatePushSettings(userID string, columns map[string]any) error
-	// SearchByKeyword는 viewerID와 차단 관계인 사람을 빼고 찾는다. 비로그인이면 빈 문자열이다.
+	// SearchByKeyword는 정지된 사람과 viewerID와 차단 관계인 사람을 빼고 찾는다. 비로그인이면 빈 문자열이다.
 	SearchByKeyword(q, viewerID string) ([]*model.User, error)
 	UpdateLastLogin(userID string, loginAt time.Time) error
 	// DeleteAccount는 사용자와 그 사람이 남긴 모든 데이터를 지운다. 되돌릴 수 없다.
@@ -141,6 +141,7 @@ func (r *userRepository) SearchByKeyword(q, viewerID string) ([]*model.User, err
 	keyword := "%" + escapeLikeWildcards(q) + "%"
 	if err := r.db.
 		Where("username LIKE ? OR nickname LIKE ?", keyword, keyword).
+		Where("user_status = ?", model.UserStatusActive).
 		Where(notBlocked("users.id"), sql.Named("viewer", nullableID(viewerID))).
 		Limit(20).
 		Find(&users).Error; err != nil {

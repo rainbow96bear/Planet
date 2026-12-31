@@ -36,6 +36,14 @@ const (
 	loginAttemptWindow = 15 * time.Minute
 )
 
+// AccountDisabledError는 정지된 이유를 함께 전한다. 본인 확인을 마친 뒤에만 만든다.
+type AccountDisabledError struct {
+	Reason string
+}
+
+func (e *AccountDisabledError) Error() string { return ErrAccountDisabled.Error() }
+func (e *AccountDisabledError) Unwrap() error { return ErrAccountDisabled }
+
 type AuthService interface {
 	CreateUser(*dto.CreateUserRequest) (*dto.CreateUserResponse, error)
 	CreateOAuthUser(*dto.CreateOAuthUserRequest) (*dto.SessionTokens, error)
@@ -285,7 +293,7 @@ func (s *authService) OauthLogin(ctx context.Context, req *dto.OauthLoginRequest
 func (s *authService) startSession(user *model.User) (*dto.SessionTokens, error) {
 	if user.UserStatus != model.UserStatusActive {
 		slog.Warn("login refused: inactive account", "user_id", user.ID, "status", user.UserStatus)
-		return nil, ErrAccountDisabled
+		return nil, &AccountDisabledError{Reason: user.BanReason}
 	}
 
 	refreshToken, err := pkg.GenerateRefreshToken()

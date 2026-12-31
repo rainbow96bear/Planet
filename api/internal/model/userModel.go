@@ -22,7 +22,7 @@ type User struct {
 
 	UserStatus string `gorm:"default:'active';not null;type:varchar(20)"` // "active", "suspended", "banned"
 
-	BanReason string
+	BanReason string // 정지된 사람이 로그인할 때 보여준다
 	BannedAt  *time.Time
 
 	LastLoginAt *time.Time

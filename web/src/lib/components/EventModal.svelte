@@ -190,6 +190,13 @@
 
 <Modal title={original ? '일정 수정' : '일정 추가'} {onClose}>
 	<form class="form" onsubmit={handleSubmit} oninput={() => (error = '')} novalidate>
+		{#if original?.hidden}
+			<p class="alert">
+				운영자가 숨겨 나에게만 보이는 일정입니다.
+				<a href={resolve('/(app)/events/[id]', { id: original.id })}>이유 보기</a>
+			</p>
+		{/if}
+
 		<label class="field">
 			<span class="field-label">일정 이름</span>
 			<input
@@ -353,6 +360,12 @@
 </Modal>
 
 <style>
+	.alert a {
+		flex-shrink: 0;
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
 	.range {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -13,6 +13,8 @@ export interface CalendarEvent {
 	remind_before: number | null;
 	// 함께 등록한 반복 일정이 공유하는 ID. 다른 사람의 일정은 항상 null이다.
 	series_id: string | null;
+	// 운영자가 다른 사람에게 보이지 않게 했는지. 작성자 본인에게만 알려 준다.
+	hidden?: boolean;
 }
 
 // 일정 상세 페이지. 완료 여부, 반복, 알림은 본인일 때만 의미가 있다.
@@ -22,6 +24,7 @@ export interface EventDetail extends CalendarEvent {
 	owner_nickname: string;
 	owner_profile_image: string;
 	is_owner: boolean;
+	hidden_reason?: string;
 	like_count: number;
 	cheer_count: number;
 	is_liked: boolean;

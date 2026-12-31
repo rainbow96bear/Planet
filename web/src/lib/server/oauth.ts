@@ -6,6 +6,7 @@ import {
 } from '$env/static/private';
 import { redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { callApi } from './api';
+import { rememberDisabledReason } from './disabled';
 import { setSessionCookies } from './fetchWithRefresh';
 import { takeNext } from './loginNext';
 
@@ -69,7 +70,10 @@ export async function handleOAuthCallback(
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ provider, code, state })
 	}).catch(() => null);
-	if (res?.status === 403) redirect(302, '/login?error=disabled');
+	if (res?.status === 403) {
+		await rememberDisabledReason(cookies, res);
+		redirect(302, '/login?error=disabled');
+	}
 	if (!res?.ok) redirect(302, '/login?error=oauth');
 	const data = await res.json();
 

@@ -15,8 +15,10 @@ import (
 const userListLimit = 500
 
 var (
-	ErrSelfOrbit            = errors.New("자기 자신은 Orbit할 수 없습니다")
-	ErrUserNotFound         = errors.New("존재하지 않는 사용자입니다")
+	ErrSelfOrbit    = errors.New("자기 자신은 Orbit할 수 없습니다")
+	ErrUserNotFound = errors.New("존재하지 않는 사용자입니다")
+	// 정지된 사람이다. 나중에 풀릴 수 있으므로 정지됐다고 밝히지 않는다.
+	ErrUserUnavailable      = errors.New("지금은 볼 수 없는 프로필입니다")
 	ErrOrbitRequestNotFound = errors.New("대기 중인 요청이 없습니다")
 )
 
@@ -64,6 +66,13 @@ func (s *orbitService) Enter(req *dto.OrbitRequest) (*dto.OrbitStatusResponse, e
 	if err != nil {
 		slog.Error("enter orbit failed: user lookup", "orbited_id", req.OrbitedID, "error", err)
 		return nil, err
+	}
+
+	if target.UserStatus != model.UserStatusActive {
+		if blocked, err := s.blockRepo.Exists(nil, req.OrbitedID, req.OrbiterID); err != nil || blocked {
+			return nil, cmp.Or(err, ErrUserNotFound)
+		}
+		return nil, ErrUserUnavailable
 	}
 
 	status, notification := model.OrbitStatusAccepted, model.NotificationTypeOrbitEntered

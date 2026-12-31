@@ -34,7 +34,7 @@ func (h *userHandler) GetProfile(c *gin.Context) {
 		RequesterUserId: c.GetString("userID"),
 	}
 	profile, err := h.userSvc.GetProfile(&req)
-	if errors.Is(err, service.ErrUserNotFound) {
+	if errors.Is(err, service.ErrUserNotFound) || errors.Is(err, service.ErrUserUnavailable) {
 		pkg.Fail(c, 404, err.Error())
 		return
 	}

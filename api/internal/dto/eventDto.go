@@ -71,6 +71,7 @@ type UpdateEventResponse struct {
 	Visibility   model.Visibility `json:"visibility"`
 	RemindBefore *int             `json:"remind_before"`
 	SeriesID     *string          `json:"series_id"`
+	Hidden       bool             `json:"hidden"`
 }
 
 type DeleteEventRequest struct {
@@ -100,6 +101,7 @@ type GetEventsByMonthResponse struct {
 	// 본인에게만 알려 준다.
 	RemindBefore *int    `json:"remind_before"`
 	SeriesID     *string `json:"series_id"`
+	Hidden       bool    `json:"hidden"` // 운영자가 다른 사람에게 보이지 않게 했는지
 }
 
 // EventDetailResponse는 일정 상세 페이지에 필요한 모든 값이다.
@@ -111,6 +113,7 @@ type EventDetailResponse struct {
 	OwnerNickname     string `json:"owner_nickname"`
 	OwnerProfileImage string `json:"owner_profile_image"`
 	IsOwner           bool   `json:"is_owner"`
+	HiddenReason      string `json:"hidden_reason,omitempty"` // 본인에게만 알려 준다
 
 	LikeCount  int64 `json:"like_count"`
 	CheerCount int64 `json:"cheer_count"`
