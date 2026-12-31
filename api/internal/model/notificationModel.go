@@ -18,6 +18,7 @@ const (
 	NotificationTypeOrbitAccepted  NotificationType = "orbit_accepted"  // 내 요청이 수락됨
 	NotificationTypeReaction       NotificationType = "reaction"
 	NotificationTypeEventReminder  NotificationType = "event_reminder" // 내 일정이 곧 시작함. ActorID는 본인이다
+	NotificationTypeEventHidden    NotificationType = "event_hidden"   // 운영자가 내 일정을 숨김. ActorID는 본인이다
 	NotificationTypeComment        NotificationType = "comment"
 )
 

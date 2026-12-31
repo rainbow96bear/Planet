@@ -24,10 +24,13 @@ type Event struct {
 	// 시작 몇 분 전에 알릴지. 음수면 시작한 뒤다(종일 일정의 당일 오전 9시 = -540). nil이면 알리지 않는다.
 	RemindBefore *int
 	// 앞으로 알릴 시각. 알렸거나 알릴 것이 없으면 nil이다.
-	RemindAt  *time.Time     `gorm:"type:timestamptz;index"`
-	Reactions []Reaction     `gorm:"foreignKey:EventID"`
-	Feeds     []Feed         `gorm:"foreignKey:EventID"`
-	DeletedAt gorm.DeletedAt `gorm:"index;type:timestamptz"`
+	RemindAt *time.Time `gorm:"type:timestamptz;index"`
+	// 운영자가 신고를 확인하고 다른 사람에게 보이지 않게 한 시각과 이유. 작성자는 계속 볼 수 있다.
+	HiddenAt     *time.Time     `gorm:"type:timestamptz"`
+	HiddenReason string         `gorm:"size:200;not null;default:''"`
+	Reactions    []Reaction     `gorm:"foreignKey:EventID"`
+	Feeds        []Feed         `gorm:"foreignKey:EventID"`
+	DeletedAt    gorm.DeletedAt `gorm:"index;type:timestamptz"`
 }
 
 // Visibility는 일정을 볼 수 있는 범위다. 작성자 본인은 항상 볼 수 있다.

@@ -44,7 +44,7 @@ func (h *orbitHandler) Enter(c *gin.Context) {
 		pkg.Fail(c, 400, err.Error())
 	case errors.Is(err, service.ErrUserBlocked):
 		pkg.Fail(c, 409, err.Error())
-	case errors.Is(err, service.ErrUserNotFound):
+	case errors.Is(err, service.ErrUserNotFound), errors.Is(err, service.ErrUserUnavailable):
 		pkg.Fail(c, 404, err.Error())
 	case err != nil:
 		pkg.Fail(c, 500, "Orbit에 실패했습니다")

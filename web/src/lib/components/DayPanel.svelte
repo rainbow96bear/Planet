@@ -36,8 +36,10 @@
 	<span class="hint">
 		{formatTimeRange(event.start_at, event.end_at)}
 		{#if isOwner}
-			· <Icon name={visibilityIcon(event.visibility)} size={12} />
-			{visibilityLabel(event.visibility)}{event.series_id ? ' · 반복' : ''}
+			· <Icon name={event.hidden ? 'block' : visibilityIcon(event.visibility)} size={12} />
+			{event.hidden ? '운영자가 숨김' : visibilityLabel(event.visibility)}{event.series_id
+				? ' · 반복'
+				: ''}
 		{/if}
 	</span>
 {/snippet}

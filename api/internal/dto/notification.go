@@ -15,8 +15,10 @@ type GetNotificationsResponse struct {
 	// 일정에 대한 알림(반응, 일정 알림)에만 있다.
 	EventID string `json:"event_id,omitempty"`
 
+	// 내 일정에 대한 알림(event_reminder, event_hidden)에만 있다.
+	EventTitle string `json:"event_title,omitempty"`
+
 	// 일정 알림(event_reminder)에만 있다.
-	EventTitle   string     `json:"event_title,omitempty"`
 	EventStartAt *time.Time `json:"event_start_at,omitempty"`
 	EventEndAt   *time.Time `json:"event_end_at,omitempty"`
 }

@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"database/sql"
 	"planet/internal/dto"
 	"planet/internal/model"
 
@@ -90,6 +89,7 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 	var result []*dto.GetFeedResponse
 
 	viewerID := nullableID(userID) // 비로그인이면 NULL
+	public, viewer := publicTo("e", userID)
 
 	err := r.db.
 		Table("feeds f").
@@ -112,8 +112,7 @@ func (r *feedRepository) FindExploreFeed(userID string, limit int) ([]*dto.GetFe
 		Joins("JOIN users u ON u.id = f.actor_id AND u.deleted_at IS NULL").
 		Joins("JOIN events e ON e.id = f.event_id AND e.deleted_at IS NULL").
 		Joins("LEFT JOIN reactions r ON r.event_id = f.event_id").
-		Where("e.visibility = ?", model.VisibilityPublic).
-		Where(notBlocked("e.user_id"), sql.Named("viewer", viewerID)).
+		Where(public, viewer).
 		Group("f.id, f.actor_id, u.username, u.nickname, u.profile_image, f.type, f.event_id, e.title, e.start_at, f.created_at").
 		Order("f.created_at DESC").
 		Limit(limit).

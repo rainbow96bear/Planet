@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 import { fetchWithRefresh } from '$lib/server/fetchWithRefresh';
 import type { EventDetail } from '$lib/types/event';
 import type { PageServerLoad } from './$types';
@@ -23,5 +24,6 @@ export const load: PageServerLoad = async ({ params, fetch, cookies, parent }) =
 	}
 	if (!res?.ok) error(502, '일정을 불러오지 못했습니다.');
 
-	return { event: (await res.json()) as EventDetail };
+	const event = (await res.json()) as EventDetail;
+	return { event, supportEmail: event.hidden ? (env.SUPPORT_EMAIL ?? '') : '' };
 };

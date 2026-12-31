@@ -19,7 +19,10 @@
 		{ value: 'reaction', label: '반응' }
 	] as const;
 
-	const MESSAGE: Record<Exclude<Notification['type'], 'event_reminder'>, string> = {
+	const MESSAGE: Record<
+		Exclude<Notification['type'], 'event_reminder' | 'event_hidden'>,
+		string
+	> = {
 		orbit_entered: '님이 나를 Orbit했습니다',
 		orbit_requested: '님이 Orbit을 요청했습니다',
 		orbit_accepted: '님이 Orbit 요청을 수락했습니다',
@@ -37,7 +40,7 @@
 	);
 
 	function category(type: Notification['type']) {
-		if (type === 'event_reminder') return 'reminder';
+		if (type === 'event_reminder' || type === 'event_hidden') return 'reminder';
 		return type.startsWith('orbit_') ? 'orbit' : 'reaction';
 	}
 
@@ -119,6 +122,13 @@
 									formatTimeRange(n.event_start_at, n.event_end_at)
 								)} · {timeAgo(n.created_at)}
 							</span>
+						</span>
+					{:else if n.type === 'event_hidden'}
+						<span class="calendar"><Icon name="block" /></span>
+						<span class="text">
+							<b>{n.event_title}</b>
+							<span class="hint">운영자가 숨긴 일정입니다. 이유 보기 · {timeAgo(n.created_at)}</span
+							>
 						</span>
 					{:else if n.type !== 'event_reminder'}
 						<Avatar name={n.actor_nickname} src={n.actor_profile_image} />

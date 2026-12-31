@@ -69,13 +69,17 @@ func (s *notificationService) GetNotifications(receiverID string) ([]*dto.GetNot
 		if n.TargetType == model.NotificationTargetTypeEvent {
 			item.EventID = n.TargetID
 		}
-		if n.Type == model.NotificationTypeEventReminder {
+		// 내 일정에 대한 알림은 사람 대신 일정 제목을 보여준다.
+		if n.Type == model.NotificationTypeEventReminder || n.Type == model.NotificationTypeEventHidden {
 			event, err := s.eventRepo.GetEventByID(n.TargetID)
 			if err != nil {
 				slog.Warn("dropped notification: event not found", "notification_id", n.ID, "event_id", n.TargetID, "error", err)
 				continue
 			}
-			item.EventTitle, item.EventStartAt, item.EventEndAt = event.Title, &event.StartAt, &event.EndAt
+			item.EventTitle = event.Title
+			if n.Type == model.NotificationTypeEventReminder {
+				item.EventStartAt, item.EventEndAt = &event.StartAt, &event.EndAt
+			}
 		}
 		result = append(result, item)
 	}

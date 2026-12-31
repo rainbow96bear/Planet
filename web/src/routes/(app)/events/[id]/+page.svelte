@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { copyEvent, deleteEvent } from '$lib/api/event';
+	import ContactLine from '$lib/components/ContactLine.svelte';
 	import EventModal from '$lib/components/EventModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -81,6 +82,14 @@
 		{/if}
 	</PageHead>
 
+	{#if event.hidden}
+		<div class="alert hidden" role="status">
+			<p><b>운영자가 숨긴 일정입니다.</b> 나에게만 보이고, 지워지지는 않습니다.</p>
+			{#if event.hidden_reason}<p>이유: {event.hidden_reason}</p>{/if}
+			<ContactLine email={data.supportEmail} subject="Planet 숨긴 일정 문의 ({event.id})" />
+		</div>
+	{/if}
+
 	<div class="columns">
 		<article class="card">
 			<div class="summary tone-{tone}">
@@ -127,8 +136,10 @@
 			{/if}
 			{#if error}<p class="alert" role="alert">{error}</p>{/if}
 
-			<ShareButton title={event.title} {url} />
-			{#if event.is_owner}<p class="hint">{SHARE_HELP[event.visibility]}</p>{/if}
+			{#if !event.hidden}
+				<ShareButton title={event.title} {url} />
+				{#if event.is_owner}<p class="hint">{SHARE_HELP[event.visibility]}</p>{/if}
+			{/if}
 		</div>
 	</div>
 </div>
@@ -152,6 +163,13 @@
 {/if}
 
 <style>
+	.hidden {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2xs);
+		margin-bottom: var(--space-md);
+		overflow-wrap: anywhere;
+	}
 	.columns {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--aside);

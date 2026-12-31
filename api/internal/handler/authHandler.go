@@ -168,9 +168,10 @@ func (h *authHandler) OauthLogin(c *gin.Context) {
 }
 
 func failLogin(c *gin.Context, err error) {
+	var disabled *service.AccountDisabledError
 	switch {
-	case errors.Is(err, service.ErrAccountDisabled):
-		pkg.Fail(c, 403, err.Error())
+	case errors.As(err, &disabled):
+		c.JSON(403, gin.H{"error": gin.H{"message": err.Error(), "reason": disabled.Reason}})
 	case errors.Is(err, service.ErrTooManyAttempts):
 		pkg.Fail(c, 429, err.Error())
 	case errors.Is(err, service.ErrBadCredentials):
