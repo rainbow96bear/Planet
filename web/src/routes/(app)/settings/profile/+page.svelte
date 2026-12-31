@@ -150,6 +150,11 @@
 		<span class="field-label">알림 설정</span>
 		<Icon name="right" size={18} />
 	</a>
+	<a class="card link phone" href={resolve('/settings/blocks')}>
+		<Icon name="block" />
+		<span class="field-label">차단 관리</span>
+		<Icon name="right" size={18} />
+	</a>
 
 	<div class="install"><InstallCard /></div>
 

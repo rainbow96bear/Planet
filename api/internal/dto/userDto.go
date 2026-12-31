@@ -18,6 +18,7 @@ type GetProfileResponse struct {
 	IsOwner       bool              `json:"is_owner"`
 	OrbitStatus   model.OrbitStatus `json:"orbit_status"`
 	OrbitApproval bool              `json:"orbit_approval"`
+	IsBlocked     bool              `json:"is_blocked"` // 내가 차단한 사람인지
 	Gravity       int64             `json:"gravity"`
 	Orbit         int64             `json:"orbit"`
 }

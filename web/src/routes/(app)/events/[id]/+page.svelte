@@ -8,6 +8,7 @@
 	import PageHead from '$lib/components/PageHead.svelte';
 	import PersonLink from '$lib/components/PersonLink.svelte';
 	import ReactionButtons from '$lib/components/ReactionButtons.svelte';
+	import SafetyMenu from '$lib/components/SafetyMenu.svelte';
 	import ShareButton from '$lib/components/ShareButton.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import { loginPath } from '$lib/utils/login';
@@ -70,7 +71,15 @@
 </svelte:head>
 
 <div class="page medium">
-	<PageHead title="일정" {back} heading={false} />
+	<PageHead title="일정" {back} heading={false}>
+		{#if data.user && !event.is_owner}
+			<SafetyMenu
+				user={{ id: event.owner_id, nickname: event.owner_nickname }}
+				target={{ type: 'event', id: event.id }}
+				onBlocked={() => goto(resolve('/'), { replaceState: true, invalidateAll: true })}
+			/>
+		{/if}
+	</PageHead>
 
 	<div class="columns">
 		<article class="card">

@@ -18,6 +18,7 @@ func RegisterRoutes(
 	feedHandler FeedHandler,
 	notificationHandler NotificationHandler,
 	reactionHandler ReactionHandler,
+	safetyHandler SafetyHandler,
 ) {
 
 	v1 := r.Group("/api/v1")
@@ -61,6 +62,8 @@ func RegisterRoutes(
 			me.GET("", userHandler.GetMe)
 			me.DELETE("", userHandler.DeleteAccount)
 			me.GET("/orbit-events", eventHandler.GetOrbitEventsByMonth)
+			me.GET("/orbits", orbitHandler.GetOrbiting) // 내가 Orbit한 사람과 보낸 요청
+			me.GET("/blocks", safetyHandler.GetBlocked)
 
 			me.GET("/notification-settings", notificationHandler.GetSettings)
 			me.PATCH("/notification-settings", notificationHandler.UpdateSettings)
@@ -88,7 +91,11 @@ func RegisterRoutes(
 			usersProtected.DELETE("/:userid/profile-image", userHandler.DeleteProfileImage)
 			usersProtected.POST("/:userid/orbit", orbitHandler.Enter)
 			usersProtected.DELETE("/:userid/orbit", orbitHandler.Leave)
+			usersProtected.PUT("/:userid/block", safetyHandler.Block)
+			usersProtected.DELETE("/:userid/block", safetyHandler.Unblock)
 		}
+
+		v1.POST("/reports", middleware.AuthMiddleware(), safetyHandler.CreateReport)
 
 		// 나를 Orbit한 사람과 받은 요청
 		orbiters := v1.Group("/orbiters")

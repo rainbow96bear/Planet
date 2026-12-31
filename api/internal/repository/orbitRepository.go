@@ -18,7 +18,10 @@ type OrbitRepository interface {
 	AcceptAll(tx *gorm.DB, orbitedID string) error
 	Delete(tx *gorm.DB, orbiterID, orbitedID string) error
 	GetStatus(tx *gorm.DB, orbiterID, orbitedID string) (model.OrbitStatus, error)
-	FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbiterResponse, error)
+	// FindOrbiters는 orbitedID를 Orbit했거나 요청을 보낸 사람을 찾는다.
+	FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error)
+	// FindOrbiting은 orbiterID가 Orbit했거나 요청을 보낸 사람을 찾는다.
+	FindOrbiting(orbiterID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error)
 	CountGravity(userID string) (int64, error)
 	CountOrbit(userID string) (int64, error)
 }
@@ -73,13 +76,22 @@ func (r *orbitRepository) GetStatus(tx *gorm.DB, orbiterID, orbitedID string) (m
 	return orbit.Status, err
 }
 
-func (r *orbitRepository) FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbiterResponse, error) {
-	result := []*dto.OrbiterResponse{}
+func (r *orbitRepository) FindOrbiters(orbitedID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error) {
+	return r.findUsers("orbiter_id", "orbited_id", orbitedID, status, limit)
+}
+
+func (r *orbitRepository) FindOrbiting(orbiterID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error) {
+	return r.findUsers("orbited_id", "orbiter_id", orbiterID, status, limit)
+}
+
+// findUsers는 mine 쪽이 userID인 관계에서 other 쪽 사용자를 찾는다. mine과 other는 컬럼 이름이다.
+func (r *orbitRepository) findUsers(other, mine, userID string, status model.OrbitStatus, limit int) ([]*dto.OrbitUserResponse, error) {
+	result := []*dto.OrbitUserResponse{}
 	err := r.db.
 		Table("orbits o").
 		Select("u.id AS user_id, u.username, u.nickname, u.profile_image, o.created_at").
-		Joins("JOIN users u ON u.id = o.orbiter_id AND u.deleted_at IS NULL").
-		Where("o.orbited_id = ? AND o.status = ?", orbitedID, status).
+		Joins("JOIN users u ON u.id = o."+other+" AND u.deleted_at IS NULL").
+		Where("o."+mine+" = ? AND o.status = ?", userID, status).
 		Order("o.created_at DESC").
 		Limit(limit).
 		Scan(&result).Error

@@ -14,6 +14,7 @@ type OrbitHandler interface {
 	Enter(c *gin.Context)
 	Leave(c *gin.Context)
 	GetOrbiters(c *gin.Context)
+	GetOrbiting(c *gin.Context)
 	AcceptOrbiter(c *gin.Context)
 	RemoveOrbiter(c *gin.Context)
 }
@@ -41,6 +42,8 @@ func (h *orbitHandler) Enter(c *gin.Context) {
 	switch {
 	case errors.Is(err, service.ErrSelfOrbit):
 		pkg.Fail(c, 400, err.Error())
+	case errors.Is(err, service.ErrUserBlocked):
+		pkg.Fail(c, 409, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		pkg.Fail(c, 404, err.Error())
 	case err != nil:
@@ -58,20 +61,23 @@ func (h *orbitHandler) Leave(c *gin.Context) {
 	pkg.Success(c, 200, dto.OrbitStatusResponse{OrbitStatus: model.OrbitStatusNone})
 }
 
-func (h *orbitHandler) GetOrbiters(c *gin.Context) {
-	var req dto.GetOrbitersRequest
+func (h *orbitHandler) GetOrbiters(c *gin.Context) { listOrbitUsers(c, h.orbitSvc.GetOrbiters) }
+func (h *orbitHandler) GetOrbiting(c *gin.Context) { listOrbitUsers(c, h.orbitSvc.GetOrbiting) }
+
+func listOrbitUsers(c *gin.Context, find func(*dto.GetOrbitUsersRequest) ([]*dto.OrbitUserResponse, error)) {
+	var req dto.GetOrbitUsersRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		pkg.Fail(c, 400, err.Error())
 		return
 	}
 	req.UserID = c.GetString("userID")
 
-	orbiters, err := h.orbitSvc.GetOrbiters(&req)
+	users, err := find(&req)
 	if err != nil {
 		pkg.Fail(c, 500, "목록을 불러오지 못했습니다")
 		return
 	}
-	pkg.Success(c, 200, orbiters)
+	pkg.Success(c, 200, users)
 }
 
 func (h *orbitHandler) AcceptOrbiter(c *gin.Context) {

@@ -1,6 +1,7 @@
 export type OrbitStatus = 'none' | 'pending' | 'accepted';
 
-export interface Orbiter {
+// 목록에 표시하는 사람. Orbit 관리와 차단 목록에 함께 쓴다.
+export interface ListedUser {
 	user_id: string;
 	username: string;
 	nickname: string;
@@ -24,6 +25,7 @@ export interface UserProfile {
 export interface ProfileDetail extends UserProfile {
 	is_owner: boolean;
 	orbit_status: OrbitStatus;
+	is_blocked: boolean;
 	gravity: number;
 	orbit: number;
 }

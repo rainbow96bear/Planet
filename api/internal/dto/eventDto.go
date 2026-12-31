@@ -106,6 +106,7 @@ type GetEventsByMonthResponse struct {
 type EventDetailResponse struct {
 	GetEventsByMonthResponse
 
+	OwnerID           string `json:"owner_id"`
 	OwnerUsername     string `json:"owner_username"`
 	OwnerNickname     string `json:"owner_nickname"`
 	OwnerProfileImage string `json:"owner_profile_image"`

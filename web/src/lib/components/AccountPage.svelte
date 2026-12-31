@@ -16,7 +16,8 @@
 	const LINKS: { href: string; label: string; icon: IconName }[] = [
 		{ href: resolve('/settings/profile'), label: '프로필', icon: 'user' },
 		{ href: resolve('/settings/notifications'), label: '알림', icon: 'bell' },
-		{ href: resolve('/orbiters'), label: 'Orbit 관리', icon: 'people' }
+		{ href: resolve('/orbiters'), label: 'Orbit 관리', icon: 'people' },
+		{ href: resolve('/settings/blocks'), label: '차단 관리', icon: 'block' }
 	];
 </script>
 

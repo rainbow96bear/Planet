@@ -32,7 +32,7 @@ func NewSearchService(
 }
 
 func (s *searchService) SearchUsers(req *dto.SearchUsersRequest) ([]*dto.SearchUsersResponse, error) {
-	users, err := s.userRepo.SearchByKeyword(req.Q)
+	users, err := s.userRepo.SearchByKeyword(req.Q, req.RequesterUserId)
 	if err != nil {
 		slog.Error("failed to search users", "query", req.Q, "error", err)
 		return nil, err

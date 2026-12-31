@@ -13,7 +13,7 @@ import (
 func TestDeleteAccount(t *testing.T) {
 	db := testdb.New(t)
 	users := repository.NewUserRepository(db)
-	svc := NewUserService(db, users, repository.NewOrbitRepository(db), nil, nil, nil, nil)
+	svc := NewUserService(db, users, repository.NewOrbitRepository(db), repository.NewBlockRepository(db), nil, nil, nil, nil)
 	create := func(v any) {
 		t.Helper()
 		if err := db.Create(v).Error; err != nil {
@@ -42,6 +42,8 @@ func TestDeleteAccount(t *testing.T) {
 	}
 	connect := func(from, to string) {
 		create(&model.Orbit{OrbiterID: ids[from], OrbitedID: ids[to], Status: model.OrbitStatusAccepted})
+		create(&model.Block{BlockerID: ids[from], BlockedID: ids[to]})
+		create(&model.Report{ReporterID: ids[from], TargetType: model.ReportTargetEvent, TargetID: events[to], TargetUserID: ids[to], Reason: "spam"})
 		create(&model.Reaction{UserID: ids[from], EventID: events[to], Type: model.ReactionTypeLike})
 		create(&model.Notification{ReceiverID: ids[to], ActorID: ids[from], TargetID: events[to], TargetType: model.NotificationTargetTypeEvent, Type: model.NotificationTypeReaction})
 	}
@@ -60,7 +62,7 @@ func TestDeleteAccount(t *testing.T) {
 	for _, table := range []struct {
 		name string
 		want int64
-	}{{"users", 2}, {"events", 2}, {"feeds", 2}, {"sessions", 2}, {"push_subscriptions", 2}, {"orbits", 1}, {"reactions", 1}, {"notifications", 1}} {
+	}{{"users", 2}, {"events", 2}, {"feeds", 2}, {"sessions", 2}, {"push_subscriptions", 2}, {"orbits", 1}, {"blocks", 1}, {"reports", 1}, {"reactions", 1}, {"notifications", 1}} {
 		var got int64
 		if err := db.Table(table.name).Count(&got).Error; err != nil {
 			t.Fatal(err)
