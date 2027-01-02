@@ -8,6 +8,7 @@ import (
 	"planet/internal/errcode"
 	"planet/internal/model"
 	"planet/internal/repository"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,7 +90,7 @@ func (s *reportService) target(ctx context.Context, req *dto.CreateReportRequest
 		if err != nil {
 			return "", "", err
 		}
-		return event.UserID, strings.TrimSpace(event.Title + "\n" + event.Description), nil
+		return event.UserID, joinLines(event.Title, event.Place, event.Link, event.Description), nil
 	}
 
 	// 상대가 나를 먼저 차단했더라도 신고할 수 있다.
@@ -101,4 +102,10 @@ func (s *reportService) target(ctx context.Context, req *dto.CreateReportRequest
 		return "", "", err
 	}
 	return user.ID, strings.TrimSpace(user.Nickname + " @" + user.Username + "\n" + user.ProfileImage), nil
+}
+
+// joinLines는 빈 항목을 빼고 한 줄에 하나씩 적는다.
+func joinLines(parts ...string) string {
+	parts = slices.DeleteFunc(parts, func(s string) bool { return strings.TrimSpace(s) == "" })
+	return strings.Join(parts, "\n")
 }

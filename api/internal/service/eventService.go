@@ -78,6 +78,8 @@ func (s *eventService) CreateEvent(ctx context.Context, req *dto.CreateEventRequ
 			CopiedFromID: req.CopiedFromID,
 			Title:        req.Title,
 			Description:  req.Description,
+			Place:        req.Place,
+			Link:         req.Link,
 			StartAt:      start,
 			EndAt:        start.Add(req.EndAt.Sub(req.StartAt)),
 			Visibility:   req.Visibility,
@@ -118,6 +120,8 @@ func (s *eventService) CreateEvent(ctx context.Context, req *dto.CreateEventRequ
 		ID:           event.ID,
 		Title:        event.Title,
 		Description:  event.Description,
+		Place:        event.Place,
+		Link:         event.Link,
 		StartAt:      event.StartAt,
 		EndAt:        event.EndAt,
 		IsCompleted:  event.IsCompleted,
@@ -173,6 +177,8 @@ func (s *eventService) GetEvent(ctx context.Context, eventID, viewerID string) (
 			ID:          event.ID,
 			Title:       event.Title,
 			Description: event.Description,
+			Place:       event.Place,
+			Link:        event.Link,
 			StartAt:     event.StartAt,
 			EndAt:       event.EndAt,
 			IsCompleted: event.IsCompleted,
@@ -213,6 +219,8 @@ func (s *eventService) CopyEvent(ctx context.Context, req *dto.CopyEventRequest)
 		UserID:       req.UserID,
 		Title:        event.Title,
 		Description:  event.Description,
+		Place:        event.Place,
+		Link:         event.Link,
 		StartAt:      event.StartAt,
 		EndAt:        event.EndAt,
 		Visibility:   model.VisibilityPrivate,
@@ -287,6 +295,8 @@ func (s *eventService) GetEventsByMonth(ctx context.Context, req *dto.GetEventsB
 			ID:          event.ID,
 			Title:       event.Title,
 			Description: event.Description,
+			Place:       event.Place,
+			Link:        event.Link,
 			StartAt:     event.StartAt,
 			EndAt:       event.EndAt,
 			IsCompleted: event.IsCompleted,
@@ -351,6 +361,8 @@ func (s *eventService) UpdateEvent(ctx context.Context, req *dto.UpdateEventRequ
 		ID:           updated.ID,
 		Title:        updated.Title,
 		Description:  updated.Description,
+		Place:        updated.Place,
+		Link:         updated.Link,
 		StartAt:      updated.StartAt,
 		EndAt:        updated.EndAt,
 		IsCompleted:  updated.IsCompleted,
@@ -370,6 +382,12 @@ func applyChange(e, edited *model.Event, req *dto.UpdateEventRequest) {
 	}
 	if req.Description != before.Description {
 		e.Description = req.Description
+	}
+	if req.Place != before.Place {
+		e.Place = req.Place
+	}
+	if req.Link != before.Link {
+		e.Link = req.Link
 	}
 	if req.Visibility != before.Visibility {
 		e.Visibility = req.Visibility

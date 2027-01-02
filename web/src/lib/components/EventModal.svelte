@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { errorText } from '$lib/api/client';
@@ -13,6 +13,7 @@
 		TIMED_REMINDERS,
 		isReminderPast
 	} from '$lib/utils/reminder';
+	import { toWebLink } from '$lib/utils/link';
 	import { isAllDay, toScheduleRange } from '$lib/utils/schedule';
 	import { VISIBILITY_OPTIONS } from '$lib/utils/visibility';
 	import Icon from './Icon.svelte';
@@ -42,6 +43,11 @@
 	const wasAllDay = original ? isAllDay(original.start_at, original.end_at) : true;
 
 	let title = $state(original?.title ?? '');
+	let place = $state(original?.place ?? '');
+	let link = $state(original?.link ?? '');
+	let description = $state(original?.description ?? '');
+	// 빠르게 적는 일정이 많으므로, 적어 둔 내용이 없으면 접어 둔다.
+	let showDetails = $state(!!(original?.place || original?.link || original?.description));
 	let date = $state(
 		toDateInput(original ? new Date(original.start_at) : untrack(() => initialDate))
 	);
@@ -55,6 +61,13 @@
 	onMount(() => {
 		if (push.status === 'unknown') push.load().catch(() => {});
 	});
+
+	let placeInput = $state<HTMLInputElement>();
+	async function openDetails() {
+		showDetails = true;
+		await tick();
+		placeInput?.focus();
+	}
 
 	const range = $derived.by(() => {
 		if (!date) return null;
@@ -145,12 +158,20 @@
 			return;
 		}
 
+		const webLink = toWebLink(link);
+		if (webLink === null) {
+			error = '링크를 확인해 주세요. 예: https://example.com';
+			return;
+		}
+
 		busy = 'save';
 		error = '';
 		try {
 			const body = {
 				title: title.trim(),
-				description: original?.description,
+				description: description.trim(),
+				place: place.trim(),
+				link: webLink,
 				...range,
 				visibility,
 				remind_before: remindBefore
@@ -234,6 +255,40 @@
 				</div>
 			{/if}
 		</div>
+
+		{#if showDetails}
+			<label class="field">
+				<span class="field-label">장소</span>
+				<input
+					class="input"
+					bind:value={place}
+					bind:this={placeInput}
+					maxlength={100}
+					placeholder="예: 강남역 11번 출구"
+					autocomplete="off"
+				/>
+			</label>
+			<label class="field">
+				<span class="field-label">링크</span>
+				<input
+					class="input"
+					type="url"
+					bind:value={link}
+					maxlength={500}
+					placeholder="예매, 안내 페이지 주소"
+					autocomplete="off"
+				/>
+			</label>
+			<label class="field">
+				<span class="field-label">메모</span>
+				<textarea class="input" rows="3" maxlength={1000} bind:value={description}></textarea>
+			</label>
+			<p class="hint details">장소, 링크, 메모도 공개 범위에 맞춰 다른 사람에게 보입니다.</p>
+		{:else}
+			<button type="button" class="btn" onclick={openDetails}
+				><Icon name="plus" size={18} />장소, 링크, 메모 추가</button
+			>
+		{/if}
 
 		{#if !original}
 			<div class="field">
@@ -356,6 +411,9 @@
 </Modal>
 
 <style>
+	.details {
+		margin-top: calc(var(--space-sm) * -1);
+	}
 	.alert a {
 		flex-shrink: 0;
 		font-weight: 600;

@@ -59,6 +59,7 @@ var orbits = []struct {
 
 type plan struct {
 	owner, title, description string
+	place, link               string
 	visibility                model.Visibility
 	day                       int            // 매달 며칠인지
 	weekly                    []time.Weekday // 있으면 day 대신 그달의 이 요일마다 반복한다
@@ -76,15 +77,15 @@ const (
 // 달마다 한 번 들어간다. 모든 달에 있도록 day는 28 이하로 둔다.
 var monthly = []plan{
 	{owner: haru, title: "치과", visibility: private, day: 6, start: "15:00", hours: 1},
-	{owner: haru, title: "저녁 약속", visibility: orbiter, day: 14, start: "19:00", hours: 2, likes: []string{minji}},
-	{owner: haru, title: "독서 모임", description: "이번 달 책을 읽고 이야기합니다.", visibility: public, day: 21, start: "14:00", hours: 2, likes: []string{junho}, cheers: []string{minji}},
+	{owner: haru, title: "저녁 약속", place: "판교역 1번 출구", visibility: orbiter, day: 14, start: "19:00", hours: 2, likes: []string{minji}},
+	{owner: haru, title: "독서 모임", place: "성남시청소년재단", description: "이번 달 책을 읽고 이야기합니다.", visibility: public, day: 21, start: "14:00", hours: 2, likes: []string{junho}, cheers: []string{minji}},
 	{owner: haru, title: "휴가", visibility: orbiter, day: 24},
 	{owner: haru, title: "아침 운동", visibility: private, weekly: []time.Weekday{time.Monday, time.Wednesday}, start: "07:00", hours: 1},
 
 	{owner: star, title: "앨범 녹음", visibility: private, day: 8, start: "13:00", hours: 5},
-	{owner: star, title: "팬미팅", description: "번호표는 한 시간 전부터 나눠 드립니다.", visibility: public, day: 12, start: "14:00", hours: 3, likes: []string{haru, junho}},
+	{owner: star, title: "팬미팅", place: "올림픽홀", link: "https://example.com/fanmeeting", description: "번호표는 한 시간 전부터 나눠 드립니다.", visibility: public, day: 12, start: "14:00", hours: 3, likes: []string{haru, junho}},
 	{owner: star, title: "연습실 공개", description: "Orbit한 분들께만 알려 드려요.", visibility: orbiter, day: 16, start: "15:00", hours: 2, cheers: []string{haru}},
-	{owner: star, title: "단독 콘서트", visibility: public, day: 20, start: "18:00", hours: 3, likes: []string{haru, minji}, cheers: []string{junho}},
+	{owner: star, title: "단독 콘서트", place: "잠실실내체육관", link: "https://example.com/concert", visibility: public, day: 20, start: "18:00", hours: 3, likes: []string{haru, minji}, cheers: []string{junho}},
 	{owner: star, title: "라디오 생방송", visibility: public, weekly: []time.Weekday{time.Friday}, start: "20:00", hours: 2},
 
 	{owner: minji, title: "병원", visibility: private, day: 10, start: "11:00", hours: 1},
@@ -95,15 +96,15 @@ var monthly = []plan{
 	{owner: junho, title: "회사 워크숍", visibility: orbiter, day: 13},
 	{owner: junho, title: "이사 준비", visibility: private, day: 22, start: "10:00", hours: 3},
 	{owner: junho, title: "보드게임 모임", visibility: orbiter, day: 27, start: "18:30", hours: 3},
-	{owner: junho, title: "풋살", visibility: public, weekly: []time.Weekday{time.Saturday}, start: "18:00", hours: 2, likes: []string{haru}},
+	{owner: junho, title: "풋살", place: "탄천종합운동장", visibility: public, weekly: []time.Weekday{time.Saturday}, start: "18:00", hours: 2, likes: []string{haru}},
 
 	{owner: banned, title: "정지되면 보이지 않는 일정", visibility: public, day: 15, start: "12:00", hours: 1},
 }
 
 // 서버를 켠 날마다 한 번 들어간다. 오늘 화면이 비어 있지 않게 한다.
 var daily = []plan{
-	{owner: star, title: "방송 출연", visibility: public, start: "21:00", hours: 1},
-	{owner: minji, title: "저녁 산책", visibility: orbiter, start: "19:30", hours: 1},
+	{owner: star, title: "방송 출연", place: "온라인 생방송", link: "https://example.com/live", visibility: public, start: "21:00", hours: 1},
+	{owner: minji, title: "저녁 산책", place: "율동공원", visibility: orbiter, start: "19:30", hours: 1},
 	{owner: junho, title: "점심 약속", visibility: orbiter, start: "12:30", hours: 1},
 }
 

@@ -34,7 +34,7 @@
 {#snippet eventText(event: CalendarEvent)}
 	<span class="name">{event.title}</span>
 	<span class="hint">
-		{formatTimeRange(event.start_at, event.end_at)}
+		{formatTimeRange(event.start_at, event.end_at)}{event.place ? ` · ${event.place}` : ''}
 		{#if isOwner}
 			· <Icon name={event.hidden ? 'block' : visibilityIcon(event.visibility)} size={12} />
 			{event.hidden ? '운영자가 숨김' : visibilityLabel(event.visibility)}{event.series_id
@@ -108,7 +108,9 @@
 								<span class="text">
 									<span class="name">{event.title}</span>
 									<span class="hint"
-										>{formatTimeRange(event.start_at, event.end_at)} · {event.nickname}</span
+										>{formatTimeRange(event.start_at, event.end_at)}{event.place
+											? ` · ${event.place}`
+											: ''} · {event.nickname}</span
 									>
 								</span>
 							</button>

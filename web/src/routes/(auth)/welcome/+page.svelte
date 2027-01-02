@@ -134,6 +134,7 @@
 
 <div class="card">
 	<h1 class="page-title">프로필 만들기</h1>
+	{#if data.invitedBy}<p class="hint">@{data.invitedBy}님의 초대로 가입합니다.</p>{/if}
 
 	<form class="form" onsubmit={handleSubmit} novalidate>
 		{#if data.canUploadImage}

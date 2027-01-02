@@ -26,9 +26,12 @@ type EventRepeat struct {
 }
 
 type CreateEventRequest struct {
-	UserID       string           `json:"-"`
-	Title        string           `json:"title" binding:"required,max=255"`
-	Description  string           `json:"description" binding:"max=1000"`
+	UserID      string `json:"-"`
+	Title       string `json:"title" binding:"required,max=255"`
+	Description string `json:"description" binding:"max=1000"`
+	Place       string `json:"place" binding:"max=100"`
+	// 다른 사람이 누르는 주소라 http와 https만 받는다. javascript: 같은 주소는 누른 사람의 화면에서 실행될 수 있다.
+	Link         string           `json:"link" binding:"omitempty,max=500,http_url"`
 	StartAt      time.Time        `json:"start_at" binding:"required"`
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"omitempty,oneof=private orbiters public"`
@@ -41,6 +44,8 @@ type CreateEventResponse struct {
 	ID           string           `json:"id"`
 	Title        string           `json:"title"`
 	Description  string           `json:"description"`
+	Place        string           `json:"place"`
+	Link         string           `json:"link"`
 	StartAt      time.Time        `json:"start_at"`
 	EndAt        time.Time        `json:"end_at"`
 	IsCompleted  bool             `json:"is_completed"`
@@ -50,10 +55,13 @@ type CreateEventResponse struct {
 }
 
 type UpdateEventRequest struct {
-	ID           string           `json:"-"`
-	UserID       string           `json:"-"`
-	Title        string           `json:"title" binding:"required,max=255"`
-	Description  string           `json:"description" binding:"max=1000"`
+	ID          string `json:"-"`
+	UserID      string `json:"-"`
+	Title       string `json:"title" binding:"required,max=255"`
+	Description string `json:"description" binding:"max=1000"`
+	Place       string `json:"place" binding:"max=100"`
+	// 다른 사람이 누르는 주소라 http와 https만 받는다. javascript: 같은 주소는 누른 사람의 화면에서 실행될 수 있다.
+	Link         string           `json:"link" binding:"omitempty,max=500,http_url"`
 	StartAt      time.Time        `json:"start_at" binding:"required"`
 	EndAt        time.Time        `json:"end_at" binding:"required,gtfield=StartAt"`
 	Visibility   model.Visibility `json:"visibility" binding:"required,oneof=private orbiters public"`
@@ -65,6 +73,8 @@ type UpdateEventResponse struct {
 	ID           string           `json:"id"`
 	Title        string           `json:"title"`
 	Description  string           `json:"description"`
+	Place        string           `json:"place"`
+	Link         string           `json:"link"`
 	StartAt      time.Time        `json:"start_at"`
 	EndAt        time.Time        `json:"end_at"`
 	IsCompleted  bool             `json:"is_completed"`
@@ -94,6 +104,8 @@ type GetEventsByMonthResponse struct {
 	ID          string           `json:"id"`
 	Title       string           `json:"title"`
 	Description string           `json:"description"`
+	Place       string           `json:"place"`
+	Link        string           `json:"link"`
 	StartAt     time.Time        `json:"start_at"`
 	EndAt       time.Time        `json:"end_at"`
 	IsCompleted bool             `json:"is_completed"`
@@ -143,6 +155,7 @@ type OrbitEventResponse struct {
 	Nickname     string    `json:"nickname"`
 	ProfileImage string    `json:"profile_image"`
 	Title        string    `json:"title"`
+	Place        string    `json:"place"`
 	StartAt      time.Time `json:"start_at"`
 	EndAt        time.Time `json:"end_at"`
 }

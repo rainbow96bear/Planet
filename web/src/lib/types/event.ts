@@ -5,6 +5,8 @@ export interface CalendarEvent {
 	id: string;
 	title: string;
 	description: string;
+	place: string;
+	link: string; // http 또는 https 주소
 	start_at: string;
 	end_at: string;
 	is_completed: boolean;
@@ -36,7 +38,9 @@ export interface EventDetail extends CalendarEvent {
 // 등록과 수정에 보내는 값
 export interface EventBody {
 	title: string;
-	description?: string;
+	description: string;
+	place: string;
+	link: string;
 	start_at: string;
 	end_at: string;
 	visibility: Visibility;
@@ -63,6 +67,7 @@ export interface OrbitEvent {
 	nickname: string;
 	profile_image: string;
 	title: string;
+	place: string;
 	start_at: string;
 	end_at: string;
 }

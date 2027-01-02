@@ -12,6 +12,8 @@ type Event struct {
 	User        User       `gorm:"foreignKey:UserID"`
 	Title       string     `gorm:"not null;size:255"`
 	Description string     `gorm:"size:1000"`
+	Place       string     `gorm:"size:100;not null;default:''"`
+	Link        string     `gorm:"size:500;not null;default:''"` // http 또는 https 주소
 	StartAt     time.Time  `gorm:"not null;index"`
 	EndAt       time.Time  `gorm:"not null"`
 	IsCompleted bool       `gorm:"not null;default:false"`

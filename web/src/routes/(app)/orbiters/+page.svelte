@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { acceptOrbiter, leaveOrbit, removeOrbiter } from '$lib/api/user';
 	import AccountPage from '$lib/components/AccountPage.svelte';
+	import InviteButton from '$lib/components/InviteButton.svelte';
 	import UserSection from '$lib/components/UserSection.svelte';
 	import { createUserAction } from '$lib/state/userAction.svelte';
 	import type { ListedUser } from '$lib/types/user';
@@ -46,6 +48,17 @@
 	{#if action.error}<p class="alert" role="alert">{action.error}</p>{/if}
 
 	{#if data.tab === 'orbiters'}
+		<section class="card invite">
+			<div>
+				<h2 class="section-title">친구 초대하기</h2>
+				<p class="hint">
+					{page.data.user?.orbit_approval
+						? '이 링크로 가입한 친구가 나에게 Orbit을 요청합니다.'
+						: '이 링크로 가입한 친구는 바로 나를 Orbit합니다.'}
+				</p>
+			</div>
+			<div><InviteButton /></div>
+		</section>
 		<UserSection title="받은 요청" users={data.pending}>
 			{#snippet empty()}기다리는 요청이 없습니다.{/snippet}
 			{#snippet actions(user)}
@@ -71,7 +84,7 @@
 			hint="내가 'Orbit 공개'로 올린 일정을 볼 수 있습니다."
 			users={data.accepted}
 		>
-			{#snippet empty()}아직 없습니다. 내 프로필 주소를 친구에게 알려 주세요.{/snippet}
+			{#snippet empty()}아직 없습니다. 초대 링크를 친구에게 보내 보세요.{/snippet}
 			{#snippet actions(user)}
 				<button class="btn" disabled={action.busy} onclick={() => remove(user)}>내보내기</button>
 			{/snippet}
@@ -113,6 +126,15 @@
 		.segmented button {
 			flex: 1;
 		}
+	}
+	.invite {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		margin-top: var(--space-md);
+		padding: var(--space-md);
 	}
 	.alert {
 		margin-top: var(--space-md);
