@@ -101,7 +101,7 @@ func main() {
 	pushSvc := service.NewPushService(pushRepo, userRepo, pushSender)
 
 	authSvc := service.NewAuthService(db, userRepo, fileStorage, oauthVerifier, sessionRepo)
-	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo, notificationRepo)
+	eventSvc := service.NewEventService(db, eventRepo, feedRepo, reactionRepo, notificationRepo, pushSvc)
 	userSvc := service.NewUserService(db, userRepo, orbitRepo, blockRepo, eventRepo, feedRepo, notificationRepo, fileStorage)
 	orbitSvc := service.NewOrbitService(db, userRepo, orbitRepo, blockRepo, notificationRepo, pushSvc)
 	searchSvc := service.NewSearchService(db, userRepo, orbitRepo)

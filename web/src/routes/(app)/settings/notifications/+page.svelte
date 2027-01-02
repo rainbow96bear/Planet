@@ -11,9 +11,13 @@
 	import type { PushSettings } from '$lib/types/notification';
 
 	const TYPES: { key: keyof PushSettings; label: string; help: string }[] = [
-		{ key: 'reminder', label: '일정 알림', help: '일정마다 정한 시각에 알립니다.' },
+		{
+			key: 'reminder',
+			label: '일정 알림',
+			help: '정한 시각에, 그리고 추가한 일정이 바뀌거나 취소되면 알립니다.'
+		},
 		{ key: 'orbit', label: 'Orbit', help: '새 Orbit과 요청, 수락을 알립니다.' },
-		{ key: 'reaction', label: '반응', help: '내 일정에 좋아요나 응원을 받았을 때 알립니다.' }
+		{ key: 'reaction', label: '반응과 참여', help: '내 일정에 반응하거나 간다고 했을 때 알립니다.' }
 	];
 
 	let settings = $state<PushSettings | null>(null);

@@ -23,9 +23,9 @@ export function toDayItems(
 	return [
 		...events.map((e) => ({
 			id: e.id,
-			title: e.title,
+			title: e.canceled ? `취소됨 · ${e.title}` : e.title,
 			tone,
-			done: e.is_completed,
+			done: e.is_completed || !!e.canceled,
 			detail: `${formatTimeRange(e.start_at, e.end_at)} ${e.title}`
 		})),
 		...orbitEvents.map((e) => ({

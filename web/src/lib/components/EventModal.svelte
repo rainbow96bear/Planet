@@ -214,6 +214,18 @@
 			</p>
 		{/if}
 
+		{#if original?.canceled}
+			<p class="alert">원래 일정이 취소됐습니다. 필요 없으면 아래에서 삭제해 주세요.</p>
+		{:else if original?.copied_from_id}
+			<p class="hint">
+				다른 사람의 일정을 추가한 것입니다. 직접 고친 시간이나 장소는 원래 일정이 바뀌어도 그대로
+				둡니다.
+				<a class="source" href={resolve('/(app)/events/[id]', { id: original.copied_from_id })}
+					>원래 일정 보기</a
+				>
+			</p>
+		{/if}
+
 		<label class="field">
 			<span class="field-label">일정 이름</span>
 			<input
@@ -411,6 +423,11 @@
 </Modal>
 
 <style>
+	.source {
+		color: var(--planet-primary-text);
+		font-weight: 600;
+		text-decoration: underline;
+	}
 	.details {
 		margin-top: calc(var(--space-sm) * -1);
 	}

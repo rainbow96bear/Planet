@@ -13,7 +13,7 @@ import (
 
 func TestChangeOthersEvent(t *testing.T) {
 	f := newSafetyFixture(t, "owner", "other")
-	svc := NewEventService(f.db, repository.NewEventRepository(f.db), repository.NewFeedRepository(f.db), repository.NewReactionRepository(f.db), repository.NewNotificationRepository(f.db))
+	svc := NewEventService(f.db, repository.NewEventRepository(f.db), repository.NewFeedRepository(f.db), repository.NewReactionRepository(f.db), repository.NewNotificationRepository(f.db), &fakePusher{})
 	private := &model.Event{UserID: f.ids["owner"], Title: "비밀", StartAt: time.Now(), EndAt: time.Now().Add(time.Hour), Visibility: model.VisibilityPrivate}
 	f.create(t, private)
 

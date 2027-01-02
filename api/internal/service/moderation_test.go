@@ -17,7 +17,7 @@ func TestModeration(t *testing.T) {
 	db, ids := f.db, f.ids
 	users, events, feeds := repository.NewUserRepository(db), repository.NewEventRepository(db), repository.NewFeedRepository(db)
 	userSvc := NewUserService(db, users, repository.NewOrbitRepository(db), repository.NewBlockRepository(db), nil, nil, nil, nil)
-	eventSvc := NewEventService(db, events, feeds, repository.NewReactionRepository(db), repository.NewNotificationRepository(db))
+	eventSvc := NewEventService(db, events, feeds, repository.NewReactionRepository(db), repository.NewNotificationRepository(db), &fakePusher{})
 	eventID, otherID := f.publicEvent(t, "owner"), f.publicEvent(t, "owner")
 	f.create(t, &model.Orbit{OrbiterID: ids["friend"], OrbitedID: ids["owner"], Status: model.OrbitStatusAccepted})
 	f.create(t, &model.Block{BlockerID: ids["owner"], BlockedID: ids["blockedByOwner"]})

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"planet/internal/dto"
 	"planet/internal/model"
 	"time"
@@ -17,8 +18,17 @@ type EventRepository interface {
 	FindFollowing(ctx context.Context, tx *gorm.DB, event *model.Event) ([]*model.Event, error)
 	GetEventByID(ctx context.Context, eventId string) (*model.Event, error)
 	GetVisibleEvent(ctx context.Context, eventID, viewerID string) (*model.Event, error)
-	// HasCopy는 userID가 eventID를 내 일정에 추가해 두었는지 확인한다.
-	HasCopy(ctx context.Context, userID, eventID string) (bool, error)
+	// FindCopy는 userID가 eventID를 추가해 둔 내 일정을 찾는다. 없으면 nil이다.
+	FindCopy(ctx context.Context, userID, eventID string) (*model.Event, error)
+	// SetGoing은 추가해 둔 일정의 참여 표시를 바꾼다. 이미 같은 값이면 false를 반환한다.
+	SetGoing(ctx context.Context, tx *gorm.DB, userID, eventID string, going bool) (changed bool, err error)
+	CountGoing(ctx context.Context, eventID string) (int64, error)
+	// FindGoing은 가는 사람 중 viewerID가 볼 수 있는 사람을 찾는다.
+	FindGoing(ctx context.Context, event *model.Event, viewerID string, limit int) ([]*dto.EventAttendee, error)
+	// SyncCopies는 일정의 시간과 장소가 바뀌었을 때, 그 일정을 추가한 사람들의 일정도 맞춘다.
+	SyncCopies(ctx context.Context, tx *gorm.DB, before, after *model.Event, now time.Time) ([]EventCopy, error)
+	// CancelCopies는 지울 일정을 추가한 사람들의 일정에 취소됐다고 표시한다.
+	CancelCopies(ctx context.Context, tx *gorm.DB, eventIDs []string, now time.Time) ([]EventCopy, error)
 	GetEventsByMonth(ctx context.Context, userid string, year, month int, viewerID string) ([]*model.Event, error)
 	GetOrbitEventsByMonth(ctx context.Context, orbiterID string, year, month int) ([]*dto.OrbitEventResponse, error)
 	// ClaimDueReminders는 알릴 시각이 된 일정을 꺼내며 RemindAt을 비운다.
@@ -26,6 +36,13 @@ type EventRepository interface {
 	ClaimDueReminders(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]*model.Event, error)
 	// SetCompletion은 완료 여부를 바꾼다. 이미 같은 값이면 false를 반환한다.
 	SetCompletion(ctx context.Context, tx *gorm.DB, eventID string, completed bool) (changed bool, err error)
+}
+
+// EventCopy는 함께 바뀐, 다른 사람의 일정이다.
+type EventCopy struct {
+	ID       string
+	UserID   string
+	SourceID string // 원래 일정
 }
 
 type eventRepository struct {
@@ -98,10 +115,98 @@ func (r *eventRepository) GetVisibleEvent(ctx context.Context, eventID, viewerID
 	return &event, nil
 }
 
-func (r *eventRepository) HasCopy(ctx context.Context, userID, eventID string) (bool, error) {
+func (r *eventRepository) FindCopy(ctx context.Context, userID, eventID string) (*model.Event, error) {
+	var copies []*model.Event
+	err := r.db.WithContext(ctx).Where("user_id = ? AND copied_from_id = ?", userID, eventID).Limit(1).Find(&copies).Error
+	if err != nil || len(copies) == 0 {
+		return nil, err
+	}
+	return copies[0], nil
+}
+
+func (r *eventRepository) SetGoing(ctx context.Context, tx *gorm.DB, userID, eventID string, going bool) (bool, error) {
+	res := r.getDB(ctx, tx).Model(&model.Event{}).
+		Where("user_id = ? AND copied_from_id = ? AND going <> ?", userID, eventID, going).
+		Update("going", going)
+	return res.RowsAffected > 0, res.Error
+}
+
+// going은 eventID에 간다고 한, 정지되지 않은 사람들이다.
+func (r *eventRepository) going(ctx context.Context, eventID string) *gorm.DB {
+	return r.db.WithContext(ctx).
+		Table("events c").
+		Joins("JOIN users u ON u.id = c.user_id AND u.deleted_at IS NULL AND u.user_status = 'active'").
+		Where("c.copied_from_id = ? AND c.going AND c.deleted_at IS NULL", eventID)
+}
+
+func (r *eventRepository) CountGoing(ctx context.Context, eventID string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&model.Event{}).Where("user_id = ? AND copied_from_id = ?", userID, eventID).Count(&count).Error
-	return count > 0, err
+	err := r.going(ctx, eventID).Count(&count).Error
+	return count, err
+}
+
+func (r *eventRepository) FindGoing(ctx context.Context, event *model.Event, viewerID string, limit int) ([]*dto.EventAttendee, error) {
+	people := []*dto.EventAttendee{}
+	if viewerID == "" {
+		return people, nil
+	}
+	viewer := sql.Named("viewer", viewerID)
+	q := r.going(ctx, event.ID).
+		Select("u.username, u.nickname, u.profile_image").
+		Where("u.id <> @viewer AND "+notBlocked("u.id"), viewer)
+	// 누가 어디에 가는지는 민감하므로, 모르는 사람에게는 이름을 보여주지 않는다.
+	if event.UserID != viewerID {
+		q = q.Where("EXISTS (SELECT 1 FROM orbits o WHERE o.orbiter_id = @viewer AND o.orbited_id = u.id AND o.status = 'accepted')", viewer)
+	}
+	err := q.Order("c.created_at").Limit(limit).Scan(&people).Error
+	return people, err
+}
+
+func (r *eventRepository) SyncCopies(ctx context.Context, tx *gorm.DB, before, after *model.Event, now time.Time) ([]EventCopy, error) {
+	// 추가한 사람이 직접 고친 항목은 그대로 둔다. 원래 일정과 같던 항목만 따라간다.
+	// 이제 원래 일정을 볼 수 없는 사람에게는 바뀐 내용을 알리지 않는다.
+	const sameTime = "c.start_at = @oldStart AND c.end_at = @oldEnd"
+	// 음수는 종일 일정의 당일 오전 9시다. 시간이 정해지면 시작한 뒤에 울리게 되므로 10분 전으로 바꾼다.
+	const remindBefore = "CASE WHEN c.remind_before < 0 AND NOT @allDay THEN 10 ELSE c.remind_before END"
+	var copies []EventCopy
+	err := r.getDB(ctx, tx).Raw(`
+		UPDATE events c SET
+			start_at  = CASE WHEN `+sameTime+` THEN @newStart ELSE c.start_at END,
+			end_at    = CASE WHEN `+sameTime+` THEN @newEnd ELSE c.end_at END,
+			place     = CASE WHEN c.place = @oldPlace THEN @newPlace ELSE c.place END,
+			remind_before = CASE WHEN `+sameTime+` THEN `+remindBefore+` ELSE c.remind_before END,
+			remind_at = CASE
+				WHEN NOT (`+sameTime+`) THEN c.remind_at
+				WHEN CAST(@newStart AS timestamptz) - (`+remindBefore+`) * INTERVAL '1 minute' > @now
+					THEN CAST(@newStart AS timestamptz) - (`+remindBefore+`) * INTERVAL '1 minute'
+			END,
+			updated_at = @now
+		FROM events src
+		WHERE src.id = @id AND c.copied_from_id = src.id
+			AND c.deleted_at IS NULL AND c.canceled_at IS NULL
+			AND `+visibleToColumn("src", "c.user_id")+`
+		RETURNING c.id, c.user_id, src.id AS source_id`,
+		sql.Named("id", after.ID), sql.Named("now", now),
+		sql.Named("oldStart", before.StartAt), sql.Named("oldEnd", before.EndAt), sql.Named("oldPlace", before.Place),
+		sql.Named("newStart", after.StartAt), sql.Named("newEnd", after.EndAt), sql.Named("newPlace", after.Place),
+		sql.Named("allDay", after.EndAt.Sub(after.StartAt) >= 24*time.Hour-time.Minute),
+	).Scan(&copies).Error
+	return copies, err
+}
+
+func (r *eventRepository) CancelCopies(ctx context.Context, tx *gorm.DB, eventIDs []string, now time.Time) ([]EventCopy, error) {
+	// 이미 끝난 일정은 지워도 취소가 아니다.
+	var copies []EventCopy
+	err := r.getDB(ctx, tx).Raw(`
+		UPDATE events c SET canceled_at = @now, remind_at = NULL, updated_at = @now
+		FROM events src
+		WHERE src.id IN @ids AND c.copied_from_id = src.id AND src.end_at > @now
+			AND c.deleted_at IS NULL AND c.canceled_at IS NULL
+			AND `+visibleToColumn("src", "c.user_id")+`
+		RETURNING c.id, c.user_id, src.id AS source_id`,
+		sql.Named("ids", eventIDs), sql.Named("now", now),
+	).Scan(&copies).Error
+	return copies, err
 }
 
 func (r *eventRepository) GetEventsByMonth(ctx context.Context, userid string, year, month int, viewerID string) ([]*model.Event, error) {

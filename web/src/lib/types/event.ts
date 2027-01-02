@@ -17,6 +17,16 @@ export interface CalendarEvent {
 	series_id: string | null;
 	// 운영자가 다른 사람에게 보이지 않게 했는지. 작성자 본인에게만 알려 준다.
 	hidden?: boolean;
+	// 다른 사람의 일정을 추가한 것이면 원래 일정. 작성자 본인에게만 알려 준다.
+	copied_from_id?: string | null;
+	// 추가한 뒤 원래 일정이 취소됐는지
+	canceled?: boolean;
+}
+
+export interface EventAttendee {
+	username: string;
+	nickname: string;
+	profile_image: string;
 }
 
 // 일정 상세 페이지. 완료 여부, 반복, 알림은 본인일 때만 의미가 있다.
@@ -33,6 +43,10 @@ export interface EventDetail extends CalendarEvent {
 	is_cheered: boolean;
 	// 내 일정에 이미 추가했는지
 	is_copied: boolean;
+	is_going: boolean;
+	going_count: number;
+	// 가는 사람 중 내가 볼 수 있는 사람. 나는 빠져 있다.
+	going_people: EventAttendee[];
 }
 
 // 등록과 수정에 보내는 값

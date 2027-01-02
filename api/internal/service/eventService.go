@@ -18,8 +18,10 @@ type EventService interface {
 	CreateEvent(ctx context.Context, req *dto.CreateEventRequest) (*dto.CreateEventResponse, error)
 	// GetEvent는 viewerID가 볼 수 있는 일정의 상세를 준다. 볼 수 없으면 ErrEventNotFound다.
 	GetEvent(ctx context.Context, eventID, viewerID string) (*dto.EventDetailResponse, error)
-	// CopyEvent는 다른 사람의 일정을 '나만 보기'로 내 일정에 추가한다. 이미 추가했으면 그대로 성공한다.
+	// CopyEvent는 다른 사람의 일정을 내 일정에 추가하고, 간다고 표시할지 정한다. 이미 추가했으면 참여 표시만 바꾼다.
 	CopyEvent(ctx context.Context, req *dto.CopyEventRequest) error
+	// RemoveCopy는 추가한 일정을 내 일정에서 뺀다. 이미 없으면 그대로 성공한다.
+	RemoveCopy(ctx context.Context, eventID, userID string) error
 	DeleteEvent(ctx context.Context, req *dto.DeleteEventRequest) error
 	GetEventsByMonth(ctx context.Context, req *dto.GetEventsByMonthRequest) ([]*dto.GetEventsByMonthResponse, error)
 	GetOrbitEventsByMonth(ctx context.Context, req *dto.GetOrbitEventsByMonthRequest) ([]*dto.OrbitEventResponse, error)
@@ -34,7 +36,11 @@ type eventService struct {
 	feedRepo         repository.FeedRepository
 	reactionRepo     repository.ReactionRepository
 	notificationRepo repository.NotificationRepository
+	pusher           Pusher
 }
+
+// 일정 화면에 보여주는 가는 사람의 최대 인원. 전체 인원은 따로 센다.
+const goingListLimit = 50
 
 func NewEventService(
 	db *gorm.DB,
@@ -42,6 +48,7 @@ func NewEventService(
 	feedRepo repository.FeedRepository,
 	reactionRepo repository.ReactionRepository,
 	notificationRepo repository.NotificationRepository,
+	pusher Pusher,
 ) EventService {
 	return &eventService{
 		db:               db,
@@ -49,6 +56,7 @@ func NewEventService(
 		feedRepo:         feedRepo,
 		reactionRepo:     reactionRepo,
 		notificationRepo: notificationRepo,
+		pusher:           pusher,
 	}
 }
 
@@ -198,11 +206,22 @@ func (s *eventService) GetEvent(ctx context.Context, eventID, viewerID string) (
 	case res.IsOwner:
 		res.RemindBefore, res.SeriesID = event.RemindBefore, event.SeriesID
 		res.Hidden, res.HiddenReason = event.HiddenAt != nil, event.HiddenReason
+		res.CopiedFromID, res.Canceled = event.CopiedFromID, event.CanceledAt != nil
 	case viewerID != "":
-		if res.IsCopied, err = s.eventRepo.HasCopy(ctx, viewerID, eventID); err != nil {
+		mine, err := s.eventRepo.FindCopy(ctx, viewerID, eventID)
+		if err != nil {
 			slog.ErrorContext(ctx, "failed to check copied event", "event_id", eventID, "user_id", viewerID, "error", err)
 			return nil, err
 		}
+		res.IsCopied, res.IsGoing = mine != nil, mine != nil && mine.Going
+	}
+
+	if res.GoingCount, err = s.eventRepo.CountGoing(ctx, eventID); err == nil {
+		res.GoingPeople, err = s.eventRepo.FindGoing(ctx, event, viewerID, goingListLimit)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to fetch attendees", "event_id", eventID, "error", err)
+		return nil, err
 	}
 	return res, nil
 }
@@ -227,10 +246,87 @@ func (s *eventService) CopyEvent(ctx context.Context, req *dto.CopyEventRequest)
 		RemindBefore: req.RemindBefore,
 		CopiedFromID: &event.ID,
 	})
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
+	if err != nil && !errors.Is(err, gorm.ErrDuplicatedKey) { // 이미 추가했으면 참여 표시만 바꾼다
+		return err
+	}
+	return s.setGoing(ctx, event, req.UserID, req.Going)
+}
+
+// setGoing은 참여 표시를 바꾸고, 바뀌었을 때만 일정을 올린 사람에게 알린다.
+func (s *eventService) setGoing(ctx context.Context, event *model.Event, userID string, going bool) error {
+	var changed bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) (err error) {
+		if changed, err = s.eventRepo.SetGoing(ctx, tx, userID, event.ID, going); err != nil || !changed {
+			return err
+		}
+		if !going {
+			return s.notificationRepo.DeleteByActorAndEvent(ctx, tx, userID, event.ID, model.NotificationTypeEventGoing)
+		}
+		return s.notificationRepo.Upsert(ctx, tx, &model.Notification{
+			ReceiverID: event.UserID, ActorID: userID,
+			TargetID: event.ID, TargetType: model.NotificationTargetTypeEvent, Type: model.NotificationTypeEventGoing,
+		})
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to set going", "event_id", event.ID, "user_id", userID, "going", going, "error", err)
+		return err
+	}
+	if changed && going {
+		s.pusher.PushFrom(ctx, event.UserID, userID, model.NotificationTypeEventGoing, event.ID)
+	}
+	return nil
+}
+
+func (s *eventService) RemoveCopy(ctx context.Context, eventID, userID string) error {
+	mine, err := s.eventRepo.FindCopy(ctx, userID, eventID)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to find copied event", "event_id", eventID, "user_id", userID, "error", err)
+		return err
+	}
+	if mine == nil {
 		return nil
 	}
-	return err
+	return s.DeleteEvent(ctx, &dto.DeleteEventRequest{ID: mine.ID, UserID: userID, Scope: dto.EventScopeThis})
+}
+
+// notice는 일정을 추가한 사람들에게 보낼, 한 일정의 변경이나 취소다.
+type notice struct {
+	event  *model.Event
+	kind   model.NotificationType
+	copies []repository.EventCopy
+}
+
+func (s *eventService) saveNotices(ctx context.Context, tx *gorm.DB, notices []notice) error {
+	for _, n := range notices {
+		list := make([]*model.Notification, len(n.copies))
+		for i, c := range n.copies {
+			list[i] = &model.Notification{
+				ReceiverID: c.UserID, ActorID: n.event.UserID,
+				TargetID: c.ID, TargetType: model.NotificationTargetTypeEvent, Type: n.kind,
+			}
+		}
+		if err := s.notificationRepo.ReplaceAll(ctx, tx, list); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pushNotices는 저장을 마친 뒤 푸시를 보낸다. 반복 일정을 한꺼번에 바꿔도 한 사람에게 한 번만 보낸다.
+func (s *eventService) pushNotices(ctx context.Context, notices []notice) {
+	sent := map[string]bool{}
+	for _, n := range notices {
+		var receivers []string
+		for _, c := range n.copies {
+			if !sent[c.UserID] {
+				sent[c.UserID] = true
+				receivers = append(receivers, c.UserID)
+			}
+		}
+		if len(receivers) > 0 {
+			s.pusher.PushEventNotice(ctx, receivers, n.event, n.kind, time.Now())
+		}
+	}
 }
 
 // targets는 고치거나 지울 일정을 찾는다. 반복 일정이 아니면 범위와 관계없이 그 일정 하나다.
@@ -248,13 +344,38 @@ func (s *eventService) DeleteEvent(ctx context.Context, req *dto.DeleteEventRequ
 	}
 
 	var ids []string
+	var canceled []notice
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		events, err := s.targets(ctx, tx, event, req.Scope)
 		if err != nil {
 			return err
 		}
+		byID := map[string]*model.Event{}
 		for _, e := range events {
 			ids = append(ids, e.ID)
+			byID[e.ID] = e
+			if e.CopiedFromID != nil && e.Going {
+				if err := s.notificationRepo.DeleteByActorAndEvent(ctx, tx, e.UserID, *e.CopiedFromID, model.NotificationTypeEventGoing); err != nil {
+					return err
+				}
+			}
+		}
+		// 지우고 나면 누가 볼 수 있었는지 확인할 수 없으므로 먼저 알린다.
+		copies, err := s.eventRepo.CancelCopies(ctx, tx, ids, time.Now())
+		if err != nil {
+			return err
+		}
+		bySource := map[string][]repository.EventCopy{}
+		for _, c := range copies {
+			bySource[c.SourceID] = append(bySource[c.SourceID], c)
+		}
+		for _, id := range ids { // 시간 순서를 지켜 가장 가까운 일정으로 푸시를 보낸다
+			if list := bySource[id]; len(list) > 0 {
+				canceled = append(canceled, notice{byID[id], model.NotificationTypeEventCanceled, list})
+			}
+		}
+		if err := s.saveNotices(ctx, tx, canceled); err != nil {
+			return err
 		}
 		for _, remove := range []func(context.Context, *gorm.DB, []string) error{
 			s.eventRepo.DeleteEvents,
@@ -273,6 +394,7 @@ func (s *eventService) DeleteEvent(ctx context.Context, req *dto.DeleteEventRequ
 		return err
 	}
 
+	s.pushNotices(ctx, canceled)
 	slog.InfoContext(ctx, "event deleted", "event_id", req.ID, "user_id", req.UserID, "count", len(ids))
 	return nil
 }
@@ -306,6 +428,8 @@ func (s *eventService) GetEventsByMonth(ctx context.Context, req *dto.GetEventsB
 			result[i].RemindBefore = event.RemindBefore
 			result[i].SeriesID = event.SeriesID
 			result[i].Hidden = event.HiddenAt != nil
+			result[i].CopiedFromID = event.CopiedFromID
+			result[i].Canceled = event.CanceledAt != nil
 		}
 	}
 	return result, nil
@@ -332,14 +456,17 @@ func (s *eventService) UpdateEvent(ctx context.Context, req *dto.UpdateEventRequ
 	}
 
 	updated := *existing
+	var changed []notice
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		events, err := s.targets(ctx, tx, existing, req.Scope)
 		if err != nil {
 			return err
 		}
 		now := time.Now()
+		original := *existing // 아래에서 existing도 바뀐다
 		for _, e := range events {
-			applyChange(e, existing, req)
+			before := *e
+			applyChange(e, &original, req)
 			e.RemindAt = nextReminder(e.StartAt, e.RemindBefore, now)
 			if err := s.eventRepo.UpdateEvent(ctx, tx, e); err != nil {
 				return err
@@ -347,14 +474,26 @@ func (s *eventService) UpdateEvent(ctx context.Context, req *dto.UpdateEventRequ
 			if e.ID == existing.ID {
 				updated = *e
 			}
+			if e.StartAt.Equal(before.StartAt) && e.EndAt.Equal(before.EndAt) && e.Place == before.Place {
+				continue
+			}
+			copies, err := s.eventRepo.SyncCopies(ctx, tx, &before, e, now)
+			if err != nil {
+				return err
+			}
+			// 이미 끝난 일정의 기록을 고친 것은 알릴 필요가 없다.
+			if len(copies) > 0 && (e.EndAt.After(now) || before.EndAt.After(now)) {
+				changed = append(changed, notice{e, model.NotificationTypeEventChanged, copies})
+			}
 		}
-		return nil
+		return s.saveNotices(ctx, tx, changed)
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to update event", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope, "error", err)
 		return nil, err
 	}
 
+	s.pushNotices(ctx, changed)
 	slog.InfoContext(ctx, "event updated", "event_id", req.ID, "user_id", req.UserID, "scope", req.Scope)
 
 	return &dto.UpdateEventResponse{
@@ -370,6 +509,8 @@ func (s *eventService) UpdateEvent(ctx context.Context, req *dto.UpdateEventRequ
 		RemindBefore: updated.RemindBefore,
 		SeriesID:     updated.SeriesID,
 		Hidden:       updated.HiddenAt != nil,
+		CopiedFromID: updated.CopiedFromID,
+		Canceled:     updated.CanceledAt != nil,
 	}, nil
 }
 

@@ -19,6 +19,9 @@ const (
 	NotificationTypeReaction       NotificationType = "reaction"
 	NotificationTypeEventReminder  NotificationType = "event_reminder" // 내 일정이 곧 시작함. ActorID는 본인이다
 	NotificationTypeEventHidden    NotificationType = "event_hidden"   // 운영자가 내 일정을 숨김. ActorID는 본인이다
+	NotificationTypeEventGoing     NotificationType = "event_going"    // 내 일정에 간다고 함
+	NotificationTypeEventChanged   NotificationType = "event_changed"  // 내가 추가한 일정의 시간이나 장소가 바뀜. TargetID는 내 일정이다
+	NotificationTypeEventCanceled  NotificationType = "event_canceled" // 내가 추가한 일정이 취소됨. TargetID는 내 일정이다
 	NotificationTypeComment        NotificationType = "comment"
 )
 

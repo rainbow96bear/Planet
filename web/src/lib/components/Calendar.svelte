@@ -140,7 +140,17 @@
 			.sort((a, b) => a.start_at.localeCompare(b.start_at));
 
 	const eventsOn = (d: Date) => (showMine ? onDay(events, d) : []);
-	const orbitEventsOn = (d: Date) => (isOwner && showOrbit ? onDay(orbitEvents, d) : []);
+	// 내 일정에 추가한 것은 두 번 보이지 않게 한다. 내 일정을 끄면 다시 보인다.
+	const added = $derived(
+		new Set(showMine ? events.filter((e) => !e.canceled).map((e) => e.copied_from_id) : [])
+	);
+	const orbitEventsOn = (d: Date) =>
+		isOwner && showOrbit
+			? onDay(
+					orbitEvents.filter((e) => !added.has(e.id)),
+					d
+				)
+			: [];
 	const itemsOn = (d: Date) => toDayItems(eventsOn(d), orbitEventsOn(d), toneOf, owner);
 
 	// PC 단축키: N 일정 추가, T 오늘. 한글 입력 상태에서도 되도록 글자가 아닌 자판 위치로 확인한다.

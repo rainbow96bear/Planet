@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // visibleTo는 viewerID가 볼 수 있는 일정만 남기는 WHERE 조건을 만든다.
@@ -21,6 +22,12 @@ func visibleTo(events, viewerID string) (string, sql.NamedArg) {
 		))
 	)`, events, showable(events))
 	return condition, sql.Named("viewer", nullableID(viewerID))
+}
+
+// visibleToColumn은 visibleTo와 같지만, 보는 사람이 한 명이 아니라 viewer 컬럼의 사람마다 다를 때 쓴다.
+func visibleToColumn(events, viewer string) string {
+	condition, _ := visibleTo(events, "")
+	return strings.ReplaceAll(condition, "@viewer", viewer)
 }
 
 // publicTo는 전체 공개된 일정만 남긴다. 내 일정도 다른 사람에게 보이는 것만 포함한다.

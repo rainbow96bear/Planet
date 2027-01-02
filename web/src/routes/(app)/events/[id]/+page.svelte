@@ -3,8 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { errorText } from '$lib/api/client';
-	import { copyEvent, deleteEvent } from '$lib/api/event';
+	import { copyEvent, deleteEvent, removeCopy } from '$lib/api/event';
 	import ContactLine from '$lib/components/ContactLine.svelte';
+	import GoingList from '$lib/components/GoingList.svelte';
 	import EventModal from '$lib/components/EventModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHead from '$lib/components/PageHead.svelte';
@@ -26,6 +27,7 @@
 	// 반응과 추가 여부는 응답을 기다리지 않고 화면에서 먼저 바꾼다.
 	let event = $derived(data.event);
 	const when = $derived(formatEventInKst(event.start_at, event.end_at));
+	const ended = $derived(new Date(event.end_at) < new Date());
 	const tone = $derived(toneOf(event.owner_nickname));
 	const url = $derived(page.url.origin + page.url.pathname);
 
@@ -39,20 +41,32 @@
 	let busy = $state(false);
 	let error = $state('');
 
-	async function handleCopy() {
+	async function handleCopy(going: boolean) {
 		if (!page.data.user) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- 로그인 경로에 쿼리만 덧붙임
 			await goto(loginPath(page.url.pathname));
 			return;
 		}
+		const remindBefore = isAllDay(event.start_at, event.end_at) ? null : DEFAULT_REMINDER;
+		const added = event.is_copied;
+		await change(
+			() => copyEvent(event.id, going, remindBefore),
+			going ? '간다고 표시했습니다.' : added ? '이제 나만 봅니다.' : '내 일정에 추가했습니다.'
+		);
+	}
+
+	const handleRemove = () => change(() => removeCopy(event.id), '내 일정에서 뺐습니다.');
+
+	// 가는 사람과 인원이 함께 바뀌므로 다시 불러온다.
+	async function change(action: () => Promise<unknown>, done: string) {
 		busy = true;
 		error = '';
 		try {
-			await copyEvent(event.id, isAllDay(event.start_at, event.end_at) ? null : DEFAULT_REMINDER);
-			event = { ...event, is_copied: true };
-			toast.show('내 일정에 추가했습니다.');
+			await action();
+			await invalidateAll();
+			toast.show(done);
 		} catch (e) {
-			error = errorText(e, '내 일정에 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+			error = errorText(e, '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
 		} finally {
 			busy = false;
 		}
@@ -134,6 +148,8 @@
 				size={36}
 			/>
 
+			<GoingList {event} />
+
 			<ReactionButtons
 				eventId={event.id}
 				reactions={event}
@@ -144,16 +160,33 @@
 		<div class="actions">
 			{#if event.is_owner}
 				<button class="btn primary block" onclick={() => (editing = true)}>수정</button>
-			{:else if event.is_copied}
-				<button class="btn block" disabled
-					><Icon name="check" size={18} />내 일정에 추가했습니다</button
-				>
 			{:else}
-				<button class="btn primary block" onclick={handleCopy} disabled={busy}>
-					{#if busy}<span class="spinner"></span>{:else}<Icon name="plus" size={18} />{/if}
-					{data.user ? '내 일정에 추가' : '로그인하고 내 일정에 추가'}
-				</button>
-				<p class="hint">나만 보이게 추가됩니다. 원래 일정이 바뀌어도 함께 바뀌지 않습니다.</p>
+				{#if event.is_copied}
+					<p class="added">
+						<Icon name="check" size={18} />{event.is_going
+							? '갑니다 · 내 일정에 있습니다'
+							: '내 일정에 나만 보기로 있습니다'}
+					</p>
+				{/if}
+				{#if !event.is_going && !ended}
+					<button class="btn primary block" onclick={() => handleCopy(true)} disabled={busy}>
+						{#if busy}<span class="spinner"></span>{/if}
+						{data.user ? '나도 갈래요' : '로그인하고 나도 갈래요'}
+					</button>
+					<p class="hint">올린 사람과 나를 Orbit한 사람에게 내가 간다고 보입니다.</p>
+				{/if}
+				{#if data.user && (event.is_going || !event.is_copied)}
+					<button class="btn block" onclick={() => handleCopy(false)} disabled={busy}
+						><Icon name="lock" size={18} />{event.is_going
+							? '나만 보기로 바꾸기'
+							: '나만 보기로 추가'}</button
+					>
+				{/if}
+				{#if event.is_copied}
+					<button class="btn ghost" onclick={handleRemove} disabled={busy}>내 일정에서 빼기</button>
+				{:else}
+					<p class="hint">시간이나 장소가 바뀌거나 취소되면 내 일정에도 반영하고 알려 드립니다.</p>
+				{/if}
 			{/if}
 			{#if error}<p class="alert" role="alert">{error}</p>{/if}
 
@@ -250,6 +283,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xs);
+	}
+	.added {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2xs);
+		color: var(--planet-primary-text);
+		font-weight: 600;
 	}
 	.actions .hint {
 		margin-bottom: var(--space-xs);

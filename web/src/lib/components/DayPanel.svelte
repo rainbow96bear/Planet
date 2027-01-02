@@ -34,6 +34,7 @@
 {#snippet eventText(event: CalendarEvent)}
 	<span class="name">{event.title}</span>
 	<span class="hint">
+		{#if event.canceled}<b class="canceled">취소됨</b> ·{/if}
 		{formatTimeRange(event.start_at, event.end_at)}{event.place ? ` · ${event.place}` : ''}
 		{#if isOwner}
 			· <Icon name={event.hidden ? 'block' : visibilityIcon(event.visibility)} size={12} />
@@ -64,7 +65,7 @@
 			{:else}
 				<ul class="list">
 					{#each events as event (event.id)}
-						<li class={['row', { done: event.is_completed }]}>
+						<li class={['row', { done: event.is_completed, off: event.canceled }]}>
 							{#if isOwner}
 								<button
 									class="check"
@@ -227,6 +228,10 @@
 		font-weight: 600;
 		line-height: 1.4;
 	}
+	.canceled {
+		color: var(--danger-text);
+	}
+	.off .name,
 	.done .name {
 		color: var(--text-secondary);
 		text-decoration: line-through;

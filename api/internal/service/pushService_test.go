@@ -16,9 +16,12 @@ import (
 	"gorm.io/gorm"
 )
 
-type fakePusher struct{ reminders []string }
+type fakePusher struct{ reminders, notices []string }
 
 func (*fakePusher) PushFrom(context.Context, string, string, model.NotificationType, string) {}
+func (p *fakePusher) PushEventNotice(_ context.Context, receivers []string, e *model.Event, n model.NotificationType, _ time.Time) {
+	p.notices = append(p.notices, fmt.Sprint(n, " ", e.Title, " ", len(receivers)))
+}
 func (p *fakePusher) PushReminder(_ context.Context, e *model.Event, _ time.Time) {
 	p.reminders = append(p.reminders, e.Title)
 }
@@ -149,7 +152,7 @@ func TestPushSubscriptionOwnership(t *testing.T) {
 func TestReminders(t *testing.T) {
 	db := testdb.New(t)
 	events, notifications := repository.NewEventRepository(db), repository.NewNotificationRepository(db)
-	eventSvc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), notifications)
+	eventSvc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), notifications, &fakePusher{})
 	me, friend := newTestUser(t, db, "me"), newTestUser(t, db, "friend")
 	now := time.Now()
 	minutes := func(n int) *int { return &n }

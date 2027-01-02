@@ -13,6 +13,7 @@ type EventHandler interface {
 	CreateEvent(c *gin.Context)
 	GetEvent(c *gin.Context)
 	CopyEvent(c *gin.Context)
+	RemoveCopy(c *gin.Context)
 	DeleteEvent(c *gin.Context)
 	UpdateEvent(c *gin.Context)
 	GetEventsByMonth(c *gin.Context)
@@ -68,6 +69,14 @@ func (h *eventHandler) CopyEvent(c *gin.Context) {
 	err := h.eventSvc.CopyEvent(c.Request.Context(), &req)
 	if err != nil {
 		pkg.FailErr(c, err, errcode.EventCopyFailed)
+		return
+	}
+	c.Status(204)
+}
+
+func (h *eventHandler) RemoveCopy(c *gin.Context) {
+	if err := h.eventSvc.RemoveCopy(c.Request.Context(), c.Param("event_id"), c.GetString("userID")); err != nil {
+		pkg.FailErr(c, err, errcode.EventDeleteFailed)
 		return
 	}
 	c.Status(204)
