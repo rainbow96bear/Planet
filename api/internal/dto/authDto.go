@@ -10,6 +10,9 @@ type CreateUserRequest struct {
 	Nickname string `json:"nickname" binding:"required,min=2,max=20"`
 	Password string `json:"password" binding:"required,min=8,max=72"`
 
+	// 비공개 계정으로 시작할지. 고르지 않으면 공개 계정이다.
+	OrbitApproval bool `json:"orbitApproval"`
+
 	AgreeTerms   bool `json:"agreeTerms" binding:"required"`
 	AgreePrivacy bool `json:"agreePrivacy" binding:"required"`
 
@@ -27,6 +30,9 @@ type CreateUserResponse struct {
 type CreateOAuthUserRequest struct {
 	Username string `json:"username"   binding:"required,min=4,max=20"`
 	Nickname string `json:"nickname"   binding:"required,min=2,max=20"`
+
+	// 비공개 계정으로 시작할지. 고르지 않으면 공개 계정이다.
+	OrbitApproval bool `json:"orbitApproval"`
 
 	AgreeTerms   bool `json:"agreeTerms" binding:"required"`
 	AgreePrivacy bool `json:"agreePrivacy" binding:"required"`
@@ -60,6 +66,17 @@ type LoginRequest struct {
 type LoginResponse struct {
 	Username string `json:"username"`
 	SessionTokens
+}
+
+// TestAccount는 로컬에서 비밀번호 없이 들어가는 계정이다.
+type TestAccount struct {
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+	Note     string `json:"note"` // 무엇을 확인할 때 쓰는지
+}
+
+type TestLoginRequest struct {
+	Username string `json:"username" binding:"required"`
 }
 
 type OauthLoginRequest struct {

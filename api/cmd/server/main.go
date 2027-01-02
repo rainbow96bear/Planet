@@ -9,6 +9,8 @@ import (
 	"os/signal"
 	"planet/internal/config"
 	"planet/internal/database"
+	"planet/internal/devdata"
+	"planet/internal/dto"
 	"planet/internal/handler"
 	"planet/internal/middleware"
 	"planet/internal/oauth"
@@ -48,6 +50,16 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("migration completed")
+
+	var testAccounts []dto.TestAccount
+	if cfg.App.TestData {
+		if err := devdata.Fill(context.Background(), db, time.Now()); err != nil {
+			slog.Error("failed to fill test data", "error", err)
+			os.Exit(1)
+		}
+		testAccounts = devdata.Accounts()
+		slog.Warn("test data is on: anyone can log in to test accounts", "accounts", len(testAccounts))
+	}
 
 	// 파일 스토리지 — 현재는 로컬 디스크 구현체만 존재.
 	// 배포 플랫폼이 정해지면 이 부분만 다른 구현체로 교체하면 됨 (서비스/핸들러 코드는 변경 불필요).
@@ -108,7 +120,7 @@ func main() {
 	feedHandler := handler.NewFeedHandler(feedSvc)
 	notificationHandler := handler.NewNotificationHandler(notificationSvc, pushSvc)
 	reactionHandler := handler.NewReactionHandler(reactionSvc)
-	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload)
+	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload, testAccounts)
 	safetyHandler := handler.NewSafetyHandler(blockSvc, reportSvc)
 
 	// gin.Default()의 로거와 복구는 형식이 달라 쓰지 않는다.
@@ -132,6 +144,7 @@ func main() {
 	handler.RegisterRoutes(
 		r,
 		cfg.App.PasswordLogin,
+		cfg.App.TestData,
 		cfg.App.InternalAPIKey,
 		authHandler,
 		eventHandler,

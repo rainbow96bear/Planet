@@ -1,7 +1,7 @@
 import type { OrbitStatus, UpdateProfileRequest } from '$lib/types/user';
 import { request } from './client';
 
-// 상대가 승인을 켜 두었으면 'pending', 아니면 바로 'accepted'가 돌아온다.
+// 상대가 비공개 계정이면 'pending', 아니면 바로 'accepted'가 돌아온다.
 export const enterOrbit = async (userid: string): Promise<OrbitStatus> =>
 	(await request<{ orbit_status: OrbitStatus }>(`/users/${userid}/orbit`, { method: 'POST' }))
 		.orbit_status;

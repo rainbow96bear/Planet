@@ -53,7 +53,7 @@ export function authorizeUrl(cookies: Cookies, provider: Provider): string {
 }
 
 // 로그인 화면에 오류 번호를 전한다.
-const failedLoginPath = (ref?: ErrorRef) =>
+export const failedLoginPath = (ref?: ErrorRef) =>
 	'/login?error=oauth' + (ref ? `&code=${ref.code}&id=${ref.requestId}` : '');
 
 export async function handleOAuthCallback(

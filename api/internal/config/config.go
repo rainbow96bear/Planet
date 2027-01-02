@@ -37,6 +37,8 @@ type AppConfig struct {
 	Env  string
 	// PasswordLogin은 아이디·비밀번호 가입과 로그인을 연다. 화면에서 쓰지 않는 개발용이라 기본은 꺼짐이다.
 	PasswordLogin bool
+	// TestData는 켤 때마다 테스트 계정과 이번 달 일정을 채우고, 그 계정으로 비밀번호 없이 들어가게 한다.
+	TestData bool
 	// InternalAPIKey는 웹 서버와 API 서버만 아는 값이다. 있으면 이 값을 보낸 요청만 받는다.
 	InternalAPIKey string
 	// ProfileImageUpload가 꺼져 있으면 새 프로필 사진을 받지 않는다.
@@ -101,6 +103,7 @@ func Load() (*Config, error) {
 			Port:               getEnv("PORT", "8080"),
 			Env:                env,
 			PasswordLogin:      getEnv("PASSWORD_LOGIN", "false") == "true",
+			TestData:           getEnv("TEST_DATA", "false") == "true",
 			InternalAPIKey:     getEnv("INTERNAL_API_KEY", ""),
 			ProfileImageUpload: getEnv("PROFILE_IMAGE_UPLOAD", strconv.FormatBool(env != "production")) == "true",
 		},

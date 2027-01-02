@@ -26,14 +26,16 @@ type SystemHandler interface {
 type systemHandler struct {
 	db           *gorm.DB
 	imageUpload  bool
+	testAccounts []dto.TestAccount
 	clientErrors *pkg.Attempts
 }
 
 // 누구나 보낼 수 있으므로 서버 전체에서 10분에 이만큼만 남긴다. 로그 비용이 끝없이 늘지 않는다.
 const maxClientErrors = 200
 
-func NewSystemHandler(db *gorm.DB, imageUpload bool) SystemHandler {
-	return &systemHandler{db: db, imageUpload: imageUpload, clientErrors: pkg.NewAttempts(maxClientErrors, 10*time.Minute)}
+// testAccounts는 로컬에서만 넘긴다. 로그인 화면에 그대로 보인다.
+func NewSystemHandler(db *gorm.DB, imageUpload bool, testAccounts []dto.TestAccount) SystemHandler {
+	return &systemHandler{db: db, imageUpload: imageUpload, testAccounts: testAccounts, clientErrors: pkg.NewAttempts(maxClientErrors, 10*time.Minute)}
 }
 
 // Health는 요청을 처리할 수 있는 상태인지 DB 연결까지 확인한다.
@@ -54,7 +56,11 @@ func (h *systemHandler) Health(c *gin.Context) {
 
 // GetConfig는 화면이 서버 설정에 따라 달라져야 하는 것을 알려 준다.
 func (h *systemHandler) GetConfig(c *gin.Context) {
-	pkg.Success(c, 200, gin.H{"profile_image_upload": h.imageUpload})
+	res := gin.H{"profile_image_upload": h.imageUpload}
+	if len(h.testAccounts) > 0 {
+		res["test_accounts"] = h.testAccounts
+	}
+	pkg.Success(c, 200, res)
 }
 
 // ReportClientError는 브라우저에서 난 오류를 우리 로그에 남긴다.

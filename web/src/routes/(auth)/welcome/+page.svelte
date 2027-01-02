@@ -5,6 +5,7 @@
 	import { ApiError, errorText } from '$lib/api/client';
 	import { createOAuthUser, checkUsername } from '$lib/api/auth';
 	import { validateNickname } from '$lib/utils/validation';
+	import AccountType from '$lib/components/AccountType.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import TermsAgreement from '$lib/components/TermsAgreement.svelte';
 	import type { PageData } from './$types';
@@ -18,6 +19,7 @@
 	let usernameMsg = $state('');
 	let usernameOk = $state(false);
 	let nicknameMsg = $state('');
+	let orbitApproval = $state(false);
 	let agreeTerms = $state(false);
 	let agreePrivacy = $state(false);
 
@@ -111,7 +113,7 @@
 		try {
 			// 가입 요청 하나에 이미지까지 함께 전송 (multipart/form-data)
 			const { next } = await createOAuthUser(
-				{ username, nickname, agreeTerms, agreePrivacy },
+				{ username, nickname, orbitApproval, agreeTerms, agreePrivacy },
 				profileImageFile
 			);
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- 서버가 확인한 우리 사이트의 주소
@@ -185,6 +187,14 @@
 			>
 		</label>
 
+		<div>
+			<AccountType bind:approval={orbitApproval} />
+			<p class="hint note">
+				새 일정은 '나만 보기'로 시작하며, 일정마다 바꿀 수 있습니다. 계정 공개는 나중에 설정에서
+				바꿀 수 있습니다.
+			</p>
+		</div>
+
 		<TermsAgreement bind:agreeTerms bind:agreePrivacy />
 
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
@@ -213,6 +223,9 @@
 	.photo label:focus-within {
 		outline: 2px solid var(--planet-primary-text);
 		outline-offset: 2px;
+	}
+	.note {
+		margin-top: var(--space-xs);
 	}
 	.ok {
 		color: var(--planet-primary-text);

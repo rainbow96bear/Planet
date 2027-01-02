@@ -41,6 +41,8 @@ type AuthService interface {
 	CreateOAuthUser(ctx context.Context, req *dto.CreateOAuthUserRequest) (*dto.SessionTokens, error)
 	IsUsernameAvailable(ctx context.Context, req *dto.CheckUsernameRequest) (*dto.CheckUsernameResponse, error)
 	Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error)
+	// LoginTestAccount는 비밀번호 없이 로컬 테스트 계정으로 들어간다. TEST_DATA를 켰을 때만 열어야 한다.
+	LoginTestAccount(ctx context.Context, req *dto.TestLoginRequest) (*dto.SessionTokens, error)
 	OauthLogin(context.Context, *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error)
 	// Refresh는 세션이 살아 있으면 새 access token을 준다.
 	Refresh(ctx context.Context, refreshToken string) (*dto.SessionTokens, error)
@@ -91,6 +93,8 @@ func (s *authService) CreateUser(ctx context.Context, req *dto.CreateUserRequest
 		Password: string(hashed),
 
 		Provider: "local",
+
+		OrbitApproval: req.OrbitApproval,
 
 		TermsVersion:   constants.CurrentTermsVersion,
 		PrivacyVersion: constants.CurrentPrivacyVersion,
@@ -145,6 +149,8 @@ func (s *authService) CreateOAuthUser(ctx context.Context, req *dto.CreateOAuthU
 		Nickname:   req.Nickname,
 		Provider:   claims.Provider,
 		ProviderID: claims.ProviderID,
+
+		OrbitApproval: req.OrbitApproval,
 
 		TermsVersion:   constants.CurrentTermsVersion,
 		PrivacyVersion: constants.CurrentPrivacyVersion,
@@ -244,6 +250,19 @@ func (s *authService) Login(ctx context.Context, req *dto.LoginRequest) (*dto.Lo
 		return nil, err
 	}
 	return &dto.LoginResponse{Username: user.Username, SessionTokens: *tokens}, nil
+}
+
+func (s *authService) LoginTestAccount(ctx context.Context, req *dto.TestLoginRequest) (*dto.SessionTokens, error) {
+	// 제공자까지 확인하므로 실제로 가입한 계정은 아이디를 알아도 열리지 않는다.
+	user, err := s.userRepo.FindByProviderInfo(ctx, model.ProviderTest, req.Username)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errcode.BadCredentials
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "test login failed: user lookup", "username", req.Username, "error", err)
+		return nil, err
+	}
+	return s.startSession(ctx, user)
 }
 
 // OauthLogin은 인가 코드를 제공자에게 확인해 얻은 ID로만 사용자를 찾는다.

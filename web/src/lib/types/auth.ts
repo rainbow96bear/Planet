@@ -9,8 +9,16 @@ export interface CreateUserBody {
 export interface CreateOAuthUserBody {
 	username: string;
 	nickname: string;
+	orbitApproval: boolean;
 	agreeTerms: boolean;
 	agreePrivacy: boolean;
+}
+
+// 로컬에서 비밀번호 없이 들어가는 계정
+export interface TestAccount {
+	username: string;
+	nickname: string;
+	note: string;
 }
 
 export interface CheckUsernameResponse {

@@ -30,7 +30,7 @@
 
 	const SHARE_HELP = {
 		private: "'나만 보기' 일정이라 링크를 받은 사람은 볼 수 없습니다.",
-		orbiters: '내가 수락한 Orbit만 로그인한 뒤 볼 수 있습니다.',
+		orbiters: '나를 Orbit한 사람만 로그인한 뒤 볼 수 있습니다.',
 		public: '링크를 받은 누구나 로그인하지 않고도 볼 수 있습니다.'
 	};
 

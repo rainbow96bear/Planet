@@ -22,7 +22,7 @@ func TestOrbitApproval(t *testing.T) {
 
 	newUser := func(name string) string {
 		t.Helper()
-		u := &model.User{Username: name, Nickname: name}
+		u := &model.User{Username: name, Nickname: name, OrbitApproval: true}
 		if err := users.CreateUser(t.Context(), nil, u); err != nil {
 			t.Fatal(err)
 		}

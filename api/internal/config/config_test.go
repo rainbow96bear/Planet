@@ -27,6 +27,7 @@ func TestValidateProduction(t *testing.T) {
 		"짧은 비밀 값":           {func(c *Config) { c.Token.AccessTokenSecret = "short" }, "ACCESS_TOKEN_SECRET"},
 		"같은 비밀 값":           {func(c *Config) { c.Token.TempTokenSecret = c.Token.AccessTokenSecret }, "must differ"},
 		"개발용 로그인":           {func(c *Config) { c.App.PasswordLogin = true }, "PASSWORD_LOGIN"},
+		"테스트 데이터":           {func(c *Config) { c.App.TestData = true }, "TEST_DATA"},
 		"사진을 서버 디스크에 저장":    {func(c *Config) { c.App.ProfileImageUpload = true }, "PROFILE_IMAGE_UPLOAD"},
 	} {
 		cfg := valid()

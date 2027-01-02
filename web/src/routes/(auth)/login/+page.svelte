@@ -3,6 +3,7 @@
 	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
 	import LegalLinks from '$lib/components/LegalLinks.svelte';
 	import LoginButtons from '$lib/components/LoginButtons.svelte';
+	import TestAccounts from '$lib/components/TestAccounts.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -37,6 +38,7 @@
 
 	<LoginButtons />
 	<p class="hint">처음이라면 로그인한 뒤 프로필을 만듭니다.</p>
+	{#if data.testAccounts.length}<TestAccounts accounts={data.testAccounts} />{/if}
 </div>
 
 <LegalLinks />

@@ -17,6 +17,7 @@ type AuthHandler interface {
 	CreateOAuthUser(c *gin.Context)
 	CheckUsername(c *gin.Context)
 	Login(c *gin.Context)
+	LoginTestAccount(c *gin.Context)
 	OauthLogin(c *gin.Context)
 	Refresh(c *gin.Context)
 	Logout(c *gin.Context)
@@ -37,11 +38,12 @@ func (h *authHandler) CreateUser(c *gin.Context) {
 	}
 
 	req := dto.CreateUserRequest{
-		Username:     c.PostForm("username"),
-		Nickname:     c.PostForm("nickname"),
-		Password:     c.PostForm("password"),
-		AgreeTerms:   c.PostForm("agreeTerms") == "true",
-		AgreePrivacy: c.PostForm("agreePrivacy") == "true",
+		Username:      c.PostForm("username"),
+		Nickname:      c.PostForm("nickname"),
+		Password:      c.PostForm("password"),
+		OrbitApproval: c.PostForm("orbitApproval") == "true",
+		AgreeTerms:    c.PostForm("agreeTerms") == "true",
+		AgreePrivacy:  c.PostForm("agreePrivacy") == "true",
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
@@ -79,10 +81,11 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
 	}
 
 	req := dto.CreateOAuthUserRequest{
-		Username:     c.PostForm("username"),
-		Nickname:     c.PostForm("nickname"),
-		AgreeTerms:   c.PostForm("agreeTerms") == "true",
-		AgreePrivacy: c.PostForm("agreePrivacy") == "true",
+		Username:      c.PostForm("username"),
+		Nickname:      c.PostForm("nickname"),
+		OrbitApproval: c.PostForm("orbitApproval") == "true",
+		AgreeTerms:    c.PostForm("agreeTerms") == "true",
+		AgreePrivacy:  c.PostForm("agreePrivacy") == "true",
 	}
 
 	if len(req.Username) < 4 || len(req.Username) > 20 {
@@ -141,6 +144,21 @@ func (h *authHandler) Login(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, 200, res)
+}
+
+func (h *authHandler) LoginTestAccount(c *gin.Context) {
+	var req dto.TestLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.FailBinding(c, err)
+		return
+	}
+
+	tokens, err := h.authSvc.LoginTestAccount(c.Request.Context(), &req)
+	if err != nil {
+		failLogin(c, err)
+		return
+	}
+	pkg.Success(c, 200, tokens)
 }
 
 func (h *authHandler) OauthLogin(c *gin.Context) {
