@@ -113,12 +113,6 @@
 		height: 18px;
 		accent-color: var(--planet-primary-strong);
 	}
-	textarea {
-		height: auto;
-		min-height: 88px;
-		padding: var(--space-sm);
-		resize: vertical;
-	}
 	@media (max-width: 640px) {
 		.choice {
 			min-height: var(--tap);

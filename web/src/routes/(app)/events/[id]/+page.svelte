@@ -14,6 +14,7 @@
 	import ShareButton from '$lib/components/ShareButton.svelte';
 	import { toneOf } from '$lib/state/tones';
 	import { toast } from '$lib/state/toast.svelte';
+	import { mapLink, siteOf } from '$lib/utils/link';
 	import { loginPath } from '$lib/utils/login';
 	import { DEFAULT_REMINDER } from '$lib/utils/reminder';
 	import { formatEventInKst, isAllDay } from '$lib/utils/schedule';
@@ -67,7 +68,10 @@
 <svelte:head>
 	<title>{event.title} · Planet</title>
 	<meta property="og:title" content={event.title} />
-	<meta property="og:description" content="{when} · {event.owner_nickname}님의 일정" />
+	<meta
+		property="og:description"
+		content={[when, event.place, `${event.owner_nickname}님의 일정`].filter(Boolean).join(' · ')}
+	/>
 	<!-- 개인의 일정이라 공개했더라도 검색 결과에는 나오지 않게 한다. -->
 	<meta name="robots" content="noindex" />
 </svelte:head>
@@ -96,6 +100,22 @@
 			<div class="summary tone-{tone}">
 				<h1 class="page-title">{event.title}</h1>
 				<p class="when"><Icon name="calendar" size={18} />{when}</p>
+				{#if event.place}
+					<p class="info">
+						<Icon name="pin" size={18} /><span>{event.place}</span>
+						<a href={mapLink(event.place)} target="_blank" rel="external noopener noreferrer"
+							>지도</a
+						>
+					</p>
+				{/if}
+				{#if event.link}
+					<p class="info">
+						<Icon name="link" size={18} />
+						<a href={event.link} target="_blank" rel="external noopener noreferrer nofollow ugc"
+							>{siteOf(event.link)}</a
+						>
+					</p>
+				{/if}
 				{#if event.is_owner}
 					<p class="hint">
 						{visibilityLabel(event.visibility)}{event.series_id ? ' · 반복' : ''}{event.is_completed
@@ -205,6 +225,23 @@
 		margin: var(--space-xs) 0 var(--space-2xs);
 		color: var(--text-primary);
 		font-weight: 600;
+	}
+	.info {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		color: var(--text-primary);
+	}
+	.info span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.info a {
+		padding: var(--space-xs) 0;
+		color: var(--planet-primary-text);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.description {
 		white-space: pre-wrap;

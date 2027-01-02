@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Icon from './Icon.svelte';
+	import InviteButton from './InviteButton.svelte';
 
 	let { added, onAdd, onClose }: { added: boolean; onAdd: () => void; onClose: () => void } =
 		$props();
@@ -38,6 +39,14 @@
 			<a class="btn" href={resolve('/search')}>사람 찾기</a>
 		</li>
 		<li>
+			<span class="icon"><Icon name="share" /></span>
+			<div>
+				<b>친구 초대하기</b>
+				<p class="hint">친구가 링크로 가입하면 나와 바로 이어집니다.</p>
+			</div>
+			<div class="invite"><InviteButton /></div>
+		</li>
+		<li>
 			<span class="icon"><Icon name="globe" /></span>
 			<div>
 				<b>공개된 일정 둘러보기</b>
@@ -59,7 +68,7 @@
 	}
 	ol {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-lg);
 		margin: var(--space-md) 0 0;
 		padding: 0;
@@ -71,7 +80,8 @@
 		align-content: start;
 		gap: var(--space-xs) var(--space-sm);
 	}
-	li .btn {
+	li > .btn,
+	.invite {
 		grid-column: 2;
 		justify-self: start;
 	}
@@ -94,7 +104,8 @@
 			grid-template-columns: auto minmax(0, 1fr) auto;
 			align-items: center;
 		}
-		li .btn {
+		li > .btn,
+		.invite {
 			grid-column: 3;
 		}
 	}

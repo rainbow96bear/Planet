@@ -71,7 +71,7 @@ func (r *eventRepository) FindFollowing(ctx context.Context, tx *gorm.DB, event 
 func (r *eventRepository) UpdateEvent(ctx context.Context, tx *gorm.DB, event *model.Event) error {
 	return r.getDB(ctx, tx).Model(&model.Event{}).
 		Where("id = ?", event.ID).
-		Select("Title", "Description", "StartAt", "EndAt", "Visibility", "RemindBefore", "RemindAt").
+		Select("Title", "Description", "Place", "Link", "StartAt", "EndAt", "Visibility", "RemindBefore", "RemindAt").
 		Updates(event).Error
 }
 
@@ -143,6 +143,7 @@ func (r *eventRepository) GetOrbitEventsByMonth(ctx context.Context, orbiterID s
 			u.nickname      AS nickname,
 			u.profile_image AS profile_image,
 			t.title,
+			t.place,
 			t.start_at,
 			t.end_at
 		`).

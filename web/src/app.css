@@ -441,6 +441,13 @@ img {
 	border-radius: var(--radius-md);
 	font-size: 0.9375rem;
 }
+textarea.input {
+	height: auto;
+	min-height: 88px;
+	padding: var(--space-sm);
+	font-family: inherit;
+	resize: vertical;
+}
 select.input {
 	padding-right: 40px;
 	appearance: none;

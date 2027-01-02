@@ -14,6 +14,8 @@ import (
 var fieldNames = map[string]string{
 	"Title":       "일정 이름",
 	"Description": "메모",
+	"Place":       "장소",
+	"Link":        "링크",
 	"StartAt":     "시작 시각",
 	"EndAt":       "종료 시각",
 	"Until":       "반복 종료일",
@@ -53,6 +55,8 @@ func bindingMessage(err error) string {
 		return name + ": " + field.Param() + "자 이상 입력해 주세요"
 	case field.Tag() == "max" && text:
 		return name + ": " + field.Param() + "자까지 입력할 수 있습니다"
+	case field.Tag() == "http_url":
+		return name + ": http:// 또는 https://로 시작하는 주소를 입력해 주세요"
 	}
 	return strings.TrimSpace(name) + ": 올바르지 않은 값입니다"
 }

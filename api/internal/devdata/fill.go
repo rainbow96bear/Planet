@@ -156,6 +156,7 @@ func (f filler) plan(p plan, days []time.Time, period string, postedAt time.Time
 		event := &model.Event{
 			BaseModel: model.BaseModel{ID: id(p.owner, p.title, period, day.Format(time.DateOnly)), CreatedAt: postedAt},
 			UserID:    id(p.owner), Title: p.title, Description: p.description, Visibility: p.visibility,
+			Place: p.place, Link: p.link,
 			StartAt: start, EndAt: end, IsCompleted: end.Before(f.now),
 		}
 		if p.weekly != nil {

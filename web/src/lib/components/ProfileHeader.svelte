@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import type { OrbitStatus, ProfileDetail } from '$lib/types/user';
 	import Avatar from './Avatar.svelte';
+	import InviteButton from './InviteButton.svelte';
 
 	let {
 		profile,
@@ -56,6 +57,7 @@
 	<div class="action">
 		{#if profile.is_owner}
 			<a href={resolve('/settings/profile')} class="btn">프로필 수정</a>
+			<div class="invite"><InviteButton /></div>
 		{:else if profile.is_blocked}
 			<button class="btn" onclick={onUnblock} disabled={busy}>차단 해제</button>
 		{:else if orbitStatus === 'accepted'}
@@ -120,7 +122,8 @@
 		.action {
 			width: 100%;
 		}
-		.action .btn {
+		.action .btn,
+		.invite {
 			flex: 1;
 		}
 	}
