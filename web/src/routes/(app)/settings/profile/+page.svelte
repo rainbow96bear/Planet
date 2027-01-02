@@ -6,6 +6,7 @@
 	import { logout } from '$lib/api/auth';
 	import { deleteProfileImage, updateProfile, uploadProfileImage } from '$lib/api/user';
 	import AccountPage from '$lib/components/AccountPage.svelte';
+	import AccountType from '$lib/components/AccountType.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -131,18 +132,15 @@
 		</label>
 
 		<div>
-			<label class="switch-row">
-				<span class="field-label">Orbit 승인 받기</span>
-				<input class="switch" type="checkbox" role="switch" bind:checked={orbitApproval} />
-			</label>
-			<p class="hint">
-				{#if orbitApproval}
-					내가 수락한 사람만 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
-				{:else}
-					누구나 바로 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
-					{#if user.orbit_approval}저장하면 받은 요청도 모두 수락됩니다.{/if}
-				{/if}
-			</p>
+			<AccountType bind:approval={orbitApproval} />
+			{#if user.orbit_approval && !orbitApproval}
+				<p class="hint note">저장하면 받은 요청이 모두 수락됩니다.</p>
+			{:else if !user.orbit_approval && orbitApproval}
+				<p class="hint note">
+					이미 나를 Orbit한 사람은 그대로 남습니다. <a href={resolve('/orbiters')}>목록</a>에서
+					내보낼 수 있습니다.
+				</p>
+			{/if}
 		</div>
 
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
@@ -213,6 +211,13 @@
 	.link .field-label {
 		flex: 1;
 		color: var(--text-primary);
+	}
+	.note {
+		margin-top: var(--space-xs);
+	}
+	.note a {
+		color: var(--planet-primary-text);
+		font-weight: 600;
 	}
 	.save {
 		align-self: flex-end;

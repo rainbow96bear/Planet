@@ -11,6 +11,7 @@ import (
 func RegisterRoutes(
 	r *gin.Engine,
 	passwordLogin bool,
+	testLogin bool,
 	internalAPIKey string,
 	authHandler AuthHandler,
 	eventHandler EventHandler,
@@ -45,6 +46,9 @@ func RegisterRoutes(
 			if passwordLogin {
 				auth.POST("/signup", authHandler.CreateUser)
 				auth.POST("/login", authHandler.Login)
+			}
+			if testLogin {
+				auth.POST("/login/test", authHandler.LoginTestAccount)
 			}
 		}
 

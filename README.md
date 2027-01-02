@@ -34,14 +34,14 @@ Planet은 그 사이에 있습니다. 지나간 순간이 아니라 **앞으로�
 **캘린더**
 - 일정 등록 · 수정 · 삭제 · 완료 표시, 종일 일정
 - 반복 일정: 매일 · 매주(요일 선택) · 매월, 이 일정만 또는 이후 모두 수정 · 삭제
-- 일정별 공개 범위: 나만 보기 / Orbit 공개(내가 수락한 사람) / 전체 공개
+- 일정별 공개 범위: 나만 보기 / Orbit 공개(나를 Orbit한 사람) / 전체 공개
 - 월간 · 주간 달력과 선택한 날의 일정 목록
 - 내 일정과 Orbit 일정을 레이어로 나눠 켜고 끄기
 
 **소셜**
 - 사용자 검색, Orbit 요청 · 수락 · 내보내기
 - 나를 Orbit한 사람과 내가 Orbit한 사람 목록
-- Orbit 승인 받기 설정: 끄면 누구나 바로 Orbit
+- 공개 계정(기본): 누구나 바로 Orbit / 비공개 계정: 내가 수락한 사람만 Orbit
 - Orbit한 사람의 활동 피드와 탐색 피드
 - 좋아요 · 응원 반응
 - 일정 상세 페이지와 공유 링크, 카카오톡 등에서 제목과 날짜 미리보기
@@ -151,6 +151,19 @@ cp web/.env.example web/.env
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
+#### 테스트 계정 (선택)
+
+`api/.env`에 `TEST_DATA=true`를 적고 API 서버를 켜면 테스트 계정 6개와 이번 달 일정이 들어가고, 로그인 화면에서 눌러 바로 들어갈 수 있습니다. 카카오 · 네이버 키가 없어도 됩니다.
+
+- 달이 바뀐 뒤 서버를 켜면 그달 일정이 더해집니다. 오늘 일정도 서버를 켠 날마다 들어갑니다.
+- 이미 넣은 것은 다시 넣지 않으므로, 고치거나 지운 일정은 그대로입니다.
+- "하루" 계정에는 그날 서버를 처음 켠 시각에서 5분 뒤에 알리는 일정이 있어 푸시를 시험할 수 있습니다.
+- `false`로 바꾸면 들어갈 수 없지만 넣은 데이터는 남습니다. 모두 지우고 처음부터 시작하려면 `docker compose -f docker/docker-compose.yml down -v`로 로컬 DB를 비웁니다. 직접 만든 데이터도 함께 지워집니다.
+
+내용은 `api/internal/devdata/accounts.go`에서 고칩니다.
+
+#### 카카오 · 네이버 로그인
+
 로그인까지 확인하려면 카카오 · 네이버 개발자 콘솔에서 발급한 키를 넣고, 예시 파일에 있는 Redirect URI를 콘솔에도 등록합니다.
 
 > ⚠️ 실제 키는 `.env`에만 적습니다. `.env`는 Git에 올라가지 않지만 `.env.example`은 공개됩니다.
@@ -226,7 +239,7 @@ npm run preview -- --port 5173
 | `PROFILE_IMAGE_UPLOAD` | API | 비워 두기. 외부 이미지 저장소를 붙이기 전에는 사진 업로드가 꺼짐 |
 | `DB_SSLMODE` | API | `verify-full` 권장. 인증서 파일 경로는 `PGSSLROOTCERT` |
 | `ACCESS_TOKEN_SECRET`, `TEMP_TOKEN_SECRET` | API | 서로 다른 32자 이상의 값 |
-| `PASSWORD_LOGIN` | API | `true`로 켜지 않기 |
+| `PASSWORD_LOGIN`, `TEST_DATA` | API | `true`로 켜지 않기 |
 
 서버 상태는 API의 `/health`에서 확인합니다. DB까지 연결되면 200, 아니면 503으로 응답하며 API 키가 필요 없습니다.
 

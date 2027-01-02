@@ -117,7 +117,7 @@
 
 	const visibilityHelp = $derived(
 		visibility === 'orbiters' && page.data.user?.orbit_approval === false
-			? 'Orbit 승인을 꺼 두어, 누구나 나를 Orbit하면 볼 수 있습니다.'
+			? '공개 계정이라 누구나 나를 Orbit하면 볼 수 있습니다.'
 			: VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
 	);
 

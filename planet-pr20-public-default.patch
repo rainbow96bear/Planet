@@ -1,0 +1,1358 @@
+diff --git a/README.md b/README.md
+index 4c9a4471549c094221fe7e572a8f0f24d6fa2d00..b417c3ad9a725ce4c5f656b59b1b69bc093fb9b4 100644
+--- a/README.md
++++ b/README.md
+@@ -34,14 +34,14 @@ Planet은 그 사이에 있습니다. 지나간 순간이 아니라 **앞으로
+ **캘린더**
+ - 일정 등록 · 수정 · 삭제 · 완료 표시, 종일 일정
+ - 반복 일정: 매일 · 매주(요일 선택) · 매월, 이 일정만 또는 이후 모두 수정 · 삭제
+-- 일정별 공개 범위: 나만 보기 / Orbit 공개(내가 수락한 사람) / 전체 공개
++- 일정별 공개 범위: 나만 보기 / Orbit 공개(나를 Orbit한 사람) / 전체 공개
+ - 월간 · 주간 달력과 선택한 날의 일정 목록
+ - 내 일정과 Orbit 일정을 레이어로 나눠 켜고 끄기
+ 
+ **소셜**
+ - 사용자 검색, Orbit 요청 · 수락 · 내보내기
+ - 나를 Orbit한 사람과 내가 Orbit한 사람 목록
+-- Orbit 승인 받기 설정: 끄면 누구나 바로 Orbit
++- 공개 계정(기본): 누구나 바로 Orbit / 비공개 계정: 내가 수락한 사람만 Orbit
+ - Orbit한 사람의 활동 피드와 탐색 피드
+ - 좋아요 · 응원 반응
+ - 일정 상세 페이지와 공유 링크, 카카오톡 등에서 제목과 날짜 미리보기
+@@ -151,6 +151,19 @@ cp web/.env.example web/.env
+ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+ ```
+ 
++#### 테스트 계정 (선택)
++
++`api/.env`에 `TEST_DATA=true`를 적고 API 서버를 켜면 테스트 계정 6개와 이번 달 일정이 들어가고, 로그인 화면에서 눌러 바로 들어갈 수 있습니다. 카카오 · 네이버 키가 없어도 됩니다.
++
++- 달이 바뀐 뒤 서버를 켜면 그달 일정이 더해집니다. 오늘 일정도 서버를 켠 날마다 들어갑니다.
++- 이미 넣은 것은 다시 넣지 않으므로, 고치거나 지운 일정은 그대로입니다.
++- "하루" 계정에는 그날 서버를 처음 켠 시각에서 5분 뒤에 알리는 일정이 있어 푸시를 시험할 수 있습니다.
++- `false`로 바꾸면 들어갈 수 없지만 넣은 데이터는 남습니다. 모두 지우고 처음부터 시작하려면 `docker compose -f docker/docker-compose.yml down -v`로 로컬 DB를 비웁니다. 직접 만든 데이터도 함께 지워집니다.
++
++내용은 `api/internal/devdata/accounts.go`에서 고칩니다.
++
++#### 카카오 · 네이버 로그인
++
+ 로그인까지 확인하려면 카카오 · 네이버 개발자 콘솔에서 발급한 키를 넣고, 예시 파일에 있는 Redirect URI를 콘솔에도 등록합니다.
+ 
+ > ⚠️ 실제 키는 `.env`에만 적습니다. `.env`는 Git에 올라가지 않지만 `.env.example`은 공개됩니다.
+@@ -226,7 +239,7 @@ npm run preview -- --port 5173
+ | `PROFILE_IMAGE_UPLOAD` | API | 비워 두기. 외부 이미지 저장소를 붙이기 전에는 사진 업로드가 꺼짐 |
+ | `DB_SSLMODE` | API | `verify-full` 권장. 인증서 파일 경로는 `PGSSLROOTCERT` |
+ | `ACCESS_TOKEN_SECRET`, `TEMP_TOKEN_SECRET` | API | 서로 다른 32자 이상의 값 |
+-| `PASSWORD_LOGIN` | API | `true`로 켜지 않기 |
++| `PASSWORD_LOGIN`, `TEST_DATA` | API | `true`로 켜지 않기 |
+ 
+ 서버 상태는 API의 `/health`에서 확인합니다. DB까지 연결되면 200, 아니면 503으로 응답하며 API 키가 필요 없습니다.
+ 
+diff --git a/api/.env.example b/api/.env.example
+index be4ed324fbed52e32f879d824e55f4d779c9d2ee..73eb9e8bf4fefee84a8d8f270a05a17093f6072f 100644
+--- a/api/.env.example
++++ b/api/.env.example
+@@ -23,6 +23,10 @@ NAVER_CLIENT_SECRET=
+ # 아이디 · 비밀번호 가입과 로그인 API (화면 없음, 로컬 테스트용). 배포 환경에서는 켜지 않는다
+ PASSWORD_LOGIN=false
+ 
++# true면 서버를 켤 때 테스트 계정과 이번 달 일정을 넣고, 로그인 화면에서 바로 들어갈 수 있다
++# 로컬에서만 쓴다. 배포 환경에서 켜면 서버가 켜지지 않는다
++TEST_DATA=false
++
+ # 푸시 알림 (비어 있으면 푸시만 꺼지고, 알림은 앱 안의 목록에 표시된다)
+ # 개인키는 다른 비밀 값과 똑같이 만들고, 한 번 정하면 바꾸지 않는다. 바꾸면 모두가 알림을 다시 켜야 한다
+ VAPID_PRIVATE_KEY=
+diff --git a/api/cmd/server/main.go b/api/cmd/server/main.go
+index f1ea9f651fb34cc0b9a8df2d4bc54ba5c5296e5c..e46d0973c6e713ef7421919fd074bb4d6073b030 100644
+--- a/api/cmd/server/main.go
++++ b/api/cmd/server/main.go
+@@ -9,6 +9,8 @@ import (
+ 	"os/signal"
+ 	"planet/internal/config"
+ 	"planet/internal/database"
++	"planet/internal/devdata"
++	"planet/internal/dto"
+ 	"planet/internal/handler"
+ 	"planet/internal/middleware"
+ 	"planet/internal/oauth"
+@@ -49,6 +51,16 @@ func main() {
+ 	}
+ 	slog.Info("migration completed")
+ 
++	var testAccounts []dto.TestAccount
++	if cfg.App.TestData {
++		if err := devdata.Fill(context.Background(), db, time.Now()); err != nil {
++			slog.Error("failed to fill test data", "error", err)
++			os.Exit(1)
++		}
++		testAccounts = devdata.Accounts()
++		slog.Warn("test data is on: anyone can log in to test accounts", "accounts", len(testAccounts))
++	}
++
+ 	// 파일 스토리지 — 현재는 로컬 디스크 구현체만 존재.
+ 	// 배포 플랫폼이 정해지면 이 부분만 다른 구현체로 교체하면 됨 (서비스/핸들러 코드는 변경 불필요).
+ 	uploadDir := "./uploads"
+@@ -108,7 +120,7 @@ func main() {
+ 	feedHandler := handler.NewFeedHandler(feedSvc)
+ 	notificationHandler := handler.NewNotificationHandler(notificationSvc, pushSvc)
+ 	reactionHandler := handler.NewReactionHandler(reactionSvc)
+-	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload)
++	systemHandler := handler.NewSystemHandler(db, cfg.App.ProfileImageUpload, testAccounts)
+ 	safetyHandler := handler.NewSafetyHandler(blockSvc, reportSvc)
+ 
+ 	// gin.Default()의 로거와 복구는 형식이 달라 쓰지 않는다.
+@@ -132,6 +144,7 @@ func main() {
+ 	handler.RegisterRoutes(
+ 		r,
+ 		cfg.App.PasswordLogin,
++		cfg.App.TestData,
+ 		cfg.App.InternalAPIKey,
+ 		authHandler,
+ 		eventHandler,
+diff --git a/api/internal/config/config.go b/api/internal/config/config.go
+index f4a639802e1870d5b83185cf2b75db67bb104f09..af8cb2400d5b9a900906fc0917b7876829396939 100644
+--- a/api/internal/config/config.go
++++ b/api/internal/config/config.go
+@@ -37,6 +37,8 @@ type AppConfig struct {
+ 	Env  string
+ 	// PasswordLogin은 아이디·비밀번호 가입과 로그인을 연다. 화면에서 쓰지 않는 개발용이라 기본은 꺼짐이다.
+ 	PasswordLogin bool
++	// TestData는 켤 때마다 테스트 계정과 이번 달 일정을 채우고, 그 계정으로 비밀번호 없이 들어가게 한다.
++	TestData bool
+ 	// InternalAPIKey는 웹 서버와 API 서버만 아는 값이다. 있으면 이 값을 보낸 요청만 받는다.
+ 	InternalAPIKey string
+ 	// ProfileImageUpload가 꺼져 있으면 새 프로필 사진을 받지 않는다.
+@@ -101,6 +103,7 @@ func Load() (*Config, error) {
+ 			Port:               getEnv("PORT", "8080"),
+ 			Env:                env,
+ 			PasswordLogin:      getEnv("PASSWORD_LOGIN", "false") == "true",
++			TestData:           getEnv("TEST_DATA", "false") == "true",
+ 			InternalAPIKey:     getEnv("INTERNAL_API_KEY", ""),
+ 			ProfileImageUpload: getEnv("PROFILE_IMAGE_UPLOAD", strconv.FormatBool(env != "production")) == "true",
+ 		},
+diff --git a/api/internal/config/config_test.go b/api/internal/config/config_test.go
+index 546f2b9d965768c26b541e409de70845f6926a49..673418e5941361cfff810fe66c198c5587d22adb 100644
+--- a/api/internal/config/config_test.go
++++ b/api/internal/config/config_test.go
+@@ -27,6 +27,7 @@ func TestValidateProduction(t *testing.T) {
+ 		"짧은 비밀 값":           {func(c *Config) { c.Token.AccessTokenSecret = "short" }, "ACCESS_TOKEN_SECRET"},
+ 		"같은 비밀 값":           {func(c *Config) { c.Token.TempTokenSecret = c.Token.AccessTokenSecret }, "must differ"},
+ 		"개발용 로그인":           {func(c *Config) { c.App.PasswordLogin = true }, "PASSWORD_LOGIN"},
++		"테스트 데이터":           {func(c *Config) { c.App.TestData = true }, "TEST_DATA"},
+ 		"사진을 서버 디스크에 저장":    {func(c *Config) { c.App.ProfileImageUpload = true }, "PROFILE_IMAGE_UPLOAD"},
+ 	} {
+ 		cfg := valid()
+diff --git a/api/internal/config/production.go b/api/internal/config/production.go
+index 609a08d2d2ad41191d7f1e4f0f6d8c8c5e917fe2..a690c389497e15738eb34274702d43e0b5bae564 100644
+--- a/api/internal/config/production.go
++++ b/api/internal/config/production.go
+@@ -37,6 +37,7 @@ func (c *Config) validateProduction() error {
+ 	}
+ 
+ 	check(!c.App.PasswordLogin, "PASSWORD_LOGIN must not be enabled in production")
++	check(!c.App.TestData, "TEST_DATA must not be enabled in production")
+ 	// 배포 서버의 디스크는 다시 켜질 때 비워지고, 저장한 주소도 localhost라 사진이 보이지 않는다.
+ 	check(!c.App.ProfileImageUpload, "PROFILE_IMAGE_UPLOAD needs external image storage, which is not supported yet")
+ 	return errors.Join(errs...)
+diff --git a/api/internal/devdata/accounts.go b/api/internal/devdata/accounts.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..3116ab8dbbab3b4a071efad519cf30e60bf600a5
+--- /dev/null
++++ b/api/internal/devdata/accounts.go
+@@ -0,0 +1,115 @@
++// Package devdata는 로컬에서 여러 상황을 바로 눌러 볼 수 있게 계정과 일정을 넣는다.
++// TEST_DATA=true일 때만 쓰고, 배포 환경에서는 이 값이 켜져 있으면 서버가 켜지지 않는다.
++package devdata
++
++import (
++	"planet/internal/dto"
++	"planet/internal/model"
++	"time"
++)
++
++// 아이디. 아래 표에서 서로를 가리킬 때 쓴다.
++const (
++	haru     = "test_haru"
++	star     = "test_star"
++	minji    = "test_minji"
++	junho    = "test_junho"
++	newcomer = "test_new"
++	banned   = "test_banned"
++)
++
++type account struct {
++	username, nickname, note string
++	private                  bool   // 비공개 계정
++	banReason                string // 있으면 정지된 계정
++}
++
++var accounts = []account{
++	{username: haru, nickname: "하루", note: "친구와 일정이 있는 공개 계정"},
++	{username: star, nickname: "한별", note: "연예인. 전체 공개 일정이 많은 공개 계정"},
++	{username: minji, nickname: "민지", note: "비공개 계정. 받은 Orbit 요청이 있음", private: true},
++	{username: junho, nickname: "준호", note: "민지에게 Orbit을 요청한 공개 계정"},
++	{username: newcomer, nickname: "새싹", note: "방금 가입해 아무것도 없는 계정"},
++	{username: banned, nickname: "정지된사람", note: "정지되어 로그인할 수 없는 계정", banReason: "정지 안내를 확인하기 위한 테스트 계정입니다."},
++}
++
++// Accounts는 로그인 화면에서 고를 계정이다.
++func Accounts() []dto.TestAccount {
++	list := make([]dto.TestAccount, len(accounts))
++	for i, a := range accounts {
++		list[i] = dto.TestAccount{Username: a.username, Nickname: a.nickname, Note: a.note}
++	}
++	return list
++}
++
++// 왼쪽 사람이 오른쪽 사람을 Orbit한다. 비공개 계정은 accepted가 아니면 요청으로 남는다.
++var orbits = []struct {
++	from, to string
++	accepted bool
++}{
++	{haru, star, true},
++	{junho, star, true},
++	{minji, star, true},
++	{haru, junho, true},
++	{junho, haru, true},
++	{haru, minji, true},
++	{minji, haru, true},
++	{junho, minji, false},
++}
++
++type plan struct {
++	owner, title, description string
++	visibility                model.Visibility
++	day                       int            // 매달 며칠인지
++	weekly                    []time.Weekday // 있으면 day 대신 그달의 이 요일마다 반복한다
++	start                     string         // 비어 있으면 하루 종일
++	hours                     float64
++	likes, cheers             []string
++}
++
++const (
++	private = model.VisibilityPrivate
++	orbiter = model.VisibilityOrbiters
++	public  = model.VisibilityPublic
++)
++
++// 달마다 한 번 들어간다. 모든 달에 있도록 day는 28 이하로 둔다.
++var monthly = []plan{
++	{owner: haru, title: "치과", visibility: private, day: 6, start: "15:00", hours: 1},
++	{owner: haru, title: "저녁 약속", visibility: orbiter, day: 14, start: "19:00", hours: 2, likes: []string{minji}},
++	{owner: haru, title: "독서 모임", description: "이번 달 책을 읽고 이야기합니다.", visibility: public, day: 21, start: "14:00", hours: 2, likes: []string{junho}, cheers: []string{minji}},
++	{owner: haru, title: "휴가", visibility: orbiter, day: 24},
++	{owner: haru, title: "아침 운동", visibility: private, weekly: []time.Weekday{time.Monday, time.Wednesday}, start: "07:00", hours: 1},
++
++	{owner: star, title: "앨범 녹음", visibility: private, day: 8, start: "13:00", hours: 5},
++	{owner: star, title: "팬미팅", description: "번호표는 한 시간 전부터 나눠 드립니다.", visibility: public, day: 12, start: "14:00", hours: 3, likes: []string{haru, junho}},
++	{owner: star, title: "연습실 공개", description: "Orbit한 분들께만 알려 드려요.", visibility: orbiter, day: 16, start: "15:00", hours: 2, cheers: []string{haru}},
++	{owner: star, title: "단독 콘서트", visibility: public, day: 20, start: "18:00", hours: 3, likes: []string{haru, minji}, cheers: []string{junho}},
++	{owner: star, title: "라디오 생방송", visibility: public, weekly: []time.Weekday{time.Friday}, start: "20:00", hours: 2},
++
++	{owner: minji, title: "병원", visibility: private, day: 10, start: "11:00", hours: 1},
++	{owner: minji, title: "전시회 관람", visibility: orbiter, day: 17, start: "13:00", hours: 2, likes: []string{haru}},
++	{owner: minji, title: "플리마켓 참여", visibility: public, day: 25, start: "10:00", hours: 6},
++	{owner: minji, title: "필라테스", visibility: orbiter, weekly: []time.Weekday{time.Tuesday}, start: "19:00", hours: 1},
++
++	{owner: junho, title: "회사 워크숍", visibility: orbiter, day: 13},
++	{owner: junho, title: "이사 준비", visibility: private, day: 22, start: "10:00", hours: 3},
++	{owner: junho, title: "보드게임 모임", visibility: orbiter, day: 27, start: "18:30", hours: 3},
++	{owner: junho, title: "풋살", visibility: public, weekly: []time.Weekday{time.Saturday}, start: "18:00", hours: 2, likes: []string{haru}},
++
++	{owner: banned, title: "정지되면 보이지 않는 일정", visibility: public, day: 15, start: "12:00", hours: 1},
++}
++
++// 서버를 켠 날마다 한 번 들어간다. 오늘 화면이 비어 있지 않게 한다.
++var daily = []plan{
++	{owner: star, title: "방송 출연", visibility: public, start: "21:00", hours: 1},
++	{owner: minji, title: "저녁 산책", visibility: orbiter, start: "19:30", hours: 1},
++	{owner: junho, title: "점심 약속", visibility: orbiter, start: "12:30", hours: 1},
++}
++
++// 푸시와 알림을 기다리지 않고 볼 수 있게, 서버를 켜고 5분 뒤에 알리는 일정
++const (
++	reminderTitle = "알림 확인용 일정"
++	reminderStart = 15 * time.Minute
++	remindBefore  = 10
++)
+diff --git a/api/internal/devdata/fill.go b/api/internal/devdata/fill.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..734e6c984ce9ac95d8eb4ad3b0061d2f3e91bc37
+--- /dev/null
++++ b/api/internal/devdata/fill.go
+@@ -0,0 +1,198 @@
++package devdata
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"planet/internal/constants"
++	"planet/internal/model"
++	"slices"
++	"strings"
++	"time"
++
++	"github.com/google/uuid"
++	"gorm.io/gorm"
++	"gorm.io/gorm/clause"
++)
++
++var kst = time.FixedZone("KST", 9*60*60)
++
++// id는 같은 이름에 늘 같은 값을 준다. 그래서 서버를 여러 번 켜도 한 번만 들어가고,
++// 고치거나 지운 일정을 되돌리지도 않는다(지운 일정도 행은 남아 있다).
++func id(name ...string) string {
++	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("planet-test-data/"+strings.Join(name, "/"))).String()
++}
++
++// Fill은 없는 것만 넣는다. 일정의 날짜는 now가 속한 달과 날을 기준으로 정한다.
++func Fill(ctx context.Context, db *gorm.DB, now time.Time) error {
++	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++		f := filler{tx: tx, now: now.In(kst)}
++		if err := f.accounts(); err != nil {
++			return err
++		}
++		return f.events()
++	})
++}
++
++type filler struct {
++	tx  *gorm.DB
++	now time.Time
++}
++
++// add는 이미 있으면 넣지 않고 false를 준다.
++func (f filler) add(row any) (bool, error) {
++	res := f.tx.Clauses(clause.OnConflict{DoNothing: true}).Create(row)
++	return res.RowsAffected > 0, res.Error
++}
++
++func (f filler) accounts() error {
++	added := map[string]bool{}
++	for _, a := range accounts {
++		user := &model.User{
++			BaseModel:       model.BaseModel{ID: id(a.username)},
++			Username:        a.username,
++			Nickname:        a.nickname,
++			Provider:        model.ProviderTest,
++			ProviderID:      a.username,
++			OrbitApproval:   a.private,
++			TermsVersion:    constants.CurrentTermsVersion,
++			PrivacyVersion:  constants.CurrentPrivacyVersion,
++			TermsAgreedAt:   &f.now,
++			PrivacyAgreedAt: &f.now,
++		}
++		if a.banReason != "" {
++			user.UserStatus, user.BanReason, user.BannedAt = model.UserStatusSuspended, a.banReason, &f.now
++		}
++		// 이미 넣은 계정만 건너뛴다. 아이디나 닉네임을 다른 계정이 쓰고 있으면 알려야 한다.
++		res := f.tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(user)
++		if errors.Is(res.Error, gorm.ErrDuplicatedKey) {
++			return fmt.Errorf("test account %s(%s): username or nickname is already taken: %w", a.username, a.nickname, res.Error)
++		}
++		if res.Error != nil {
++			return res.Error
++		}
++		added[a.username] = res.RowsAffected > 0
++	}
++
++	for _, o := range orbits {
++		// 직접 해제한 Orbit을 되살리지 않도록, 계정을 새로 넣을 때만 잇는다.
++		if !added[o.from] && !added[o.to] {
++			continue
++		}
++		if err := f.orbit(o.from, o.to, o.accepted); err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func (f filler) orbit(from, to string, accepted bool) error {
++	status, kind := model.OrbitStatusPending, model.NotificationTypeOrbitRequested
++	if accepted {
++		status, kind = model.OrbitStatusAccepted, model.NotificationTypeOrbitEntered
++	}
++	if _, err := f.add(&model.Orbit{OrbiterID: id(from), OrbitedID: id(to), Status: status}); err != nil {
++		return err
++	}
++	return f.notify(to, from, kind, model.NotificationTargetTypeUser, id(from), f.now.Add(-time.Hour))
++}
++
++func (f filler) notify(to, from string, kind model.NotificationType, targetType model.NotificationTargetType, targetID string, at time.Time) error {
++	_, err := f.add(&model.Notification{
++		BaseModel:  model.BaseModel{CreatedAt: at},
++		ReceiverID: id(to), ActorID: id(from), Type: kind, TargetType: targetType, TargetID: targetID,
++	})
++	return err
++}
++
++func (f filler) events() error {
++	month := time.Date(f.now.Year(), f.now.Month(), 1, 0, 0, 0, 0, kst)
++	for i, p := range monthly {
++		days := []time.Time{month.AddDate(0, 0, p.day-1)}
++		if p.weekly != nil {
++			days = nil
++			for d := month; d.Month() == month.Month(); d = d.AddDate(0, 0, 1) {
++				if slices.Contains(p.weekly, d.Weekday()) {
++					days = append(days, d)
++				}
++			}
++		}
++		// 탐색 화면에 한꺼번에 올린 것처럼 보이지 않게 올린 시각을 벌린다.
++		if err := f.plan(p, days, month.Format("2006-01"), f.now.Add(-time.Duration(i+2)*time.Hour)); err != nil {
++			return err
++		}
++	}
++
++	today := time.Date(f.now.Year(), f.now.Month(), f.now.Day(), 0, 0, 0, 0, kst)
++	for i, p := range daily {
++		if err := f.plan(p, []time.Time{today}, today.Format(time.DateOnly), f.now.Add(-time.Duration(i+1)*10*time.Minute)); err != nil {
++			return err
++		}
++	}
++
++	start, before := f.now.Truncate(time.Minute).Add(reminderStart), remindBefore
++	remindAt := start.Add(-remindBefore * time.Minute)
++	_, err := f.add(&model.Event{
++		BaseModel: model.BaseModel{ID: id(haru, reminderTitle, today.Format(time.DateOnly))},
++		UserID:    id(haru), Title: reminderTitle, Visibility: private,
++		StartAt: start, EndAt: start.Add(30 * time.Minute),
++		RemindBefore: &before, RemindAt: &remindAt,
++	})
++	return err
++}
++
++// plan은 days마다 일정을 넣는다. period는 같은 계획을 다른 달이나 날에 또 넣을 수 있게 구분한다.
++func (f filler) plan(p plan, days []time.Time, period string, postedAt time.Time) error {
++	for i, day := range days {
++		start, end := day, day.Add(24*time.Hour-time.Second)
++		if p.start != "" {
++			clock, err := time.Parse("15:04", p.start)
++			if err != nil {
++				return err
++			}
++			start = day.Add(time.Duration(clock.Hour())*time.Hour + time.Duration(clock.Minute())*time.Minute)
++			end = start.Add(time.Duration(p.hours * float64(time.Hour)))
++		}
++		event := &model.Event{
++			BaseModel: model.BaseModel{ID: id(p.owner, p.title, period, day.Format(time.DateOnly)), CreatedAt: postedAt},
++			UserID:    id(p.owner), Title: p.title, Description: p.description, Visibility: p.visibility,
++			StartAt: start, EndAt: end, IsCompleted: end.Before(f.now),
++		}
++		if p.weekly != nil {
++			series := id(p.owner, p.title, period)
++			event.SeriesID = &series
++		}
++		added, err := f.add(event)
++		if err != nil {
++			return err
++		}
++		// 반복 일정은 앱에서 등록할 때처럼 첫 일정만 활동에 올린다.
++		if !added || i > 0 {
++			continue
++		}
++		if _, err := f.add(&model.Feed{
++			BaseModel: model.BaseModel{CreatedAt: postedAt},
++			ActorID:   id(p.owner), EventID: event.ID, Type: model.EventCreated,
++		}); err != nil {
++			return err
++		}
++		if err := f.react(p, event.ID, postedAt.Add(5*time.Minute)); err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func (f filler) react(p plan, eventID string, at time.Time) error {
++	for kind, people := range map[model.ReactionType][]string{model.ReactionTypeLike: p.likes, model.ReactionTypeCheer: p.cheers} {
++		for _, who := range people {
++			if _, err := f.add(&model.Reaction{EventID: eventID, UserID: id(who), Type: kind}); err != nil {
++				return err
++			}
++			if err := f.notify(p.owner, who, model.NotificationTypeReaction, model.NotificationTargetTypeEvent, eventID, at); err != nil {
++				return err
++			}
++		}
++	}
++	return nil
++}
+diff --git a/api/internal/devdata/fill_test.go b/api/internal/devdata/fill_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c15de473343bb5c19a465678f4a476c0ae5ccb7
+--- /dev/null
++++ b/api/internal/devdata/fill_test.go
+@@ -0,0 +1,123 @@
++package devdata
++
++import (
++	"errors"
++	"planet/internal/dto"
++	"planet/internal/errcode"
++	"planet/internal/model"
++	"planet/internal/repository"
++	"planet/internal/service"
++	"planet/internal/testdb"
++	"strings"
++	"testing"
++	"time"
++
++	"gorm.io/gorm"
++)
++
++func count(t *testing.T, db *gorm.DB, table any) (n int64) {
++	t.Helper()
++	if err := db.Unscoped().Model(table).Count(&n).Error; err != nil {
++		t.Fatal(err)
++	}
++	return n
++}
++
++func TestFill(t *testing.T) {
++	db := testdb.New(t)
++	fill := func(now string) {
++		t.Helper()
++		at, err := time.ParseInLocation("2006-01-02 15:04", now, kst)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := Fill(t.Context(), db, at); err != nil {
++			t.Fatal(err)
++		}
++	}
++	tables := map[string]any{
++		"users": &model.User{}, "events": &model.Event{}, "orbits": &model.Orbit{},
++		"feeds": &model.Feed{}, "reactions": &model.Reaction{}, "notifications": &model.Notification{},
++	}
++
++	// 말일 늦은 밤에도 그달의 일정이 모두 그달에 들어가야 한다.
++	fill("2027-01-31 23:50")
++	before := map[string]int64{}
++	for name, table := range tables {
++		if before[name] = count(t, db, table); before[name] == 0 {
++			t.Errorf("%s가 비어 있다", name)
++		}
++	}
++	var outside []string
++	db.Model(&model.Event{}).Where("title <> ? AND to_char(start_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') <> '2027-01'", reminderTitle).Pluck("title", &outside)
++	if len(outside) > 0 {
++		t.Errorf("다른 달에 들어간 일정: %v", outside)
++	}
++
++	// 테스트하며 바꾼 것은 서버를 다시 켜도 그대로여야 한다.
++	dentist := id(haru, "치과", "2027-01", "2027-01-06")
++	db.Model(&model.Event{}).Where("id = ?", dentist).Update("title", "바꾼 이름")
++	db.Delete(&model.Event{}, "title = ?", "독서 모임")
++	db.Delete(&model.Orbit{}, "orbiter_id = ? AND orbited_id = ?", id(haru), id(star))
++	before["orbits"]--
++	fill("2027-01-31 23:55")
++	for name, table := range tables {
++		if got := count(t, db, table); got != before[name] {
++			t.Errorf("%s: %d → %d", name, before[name], got)
++		}
++	}
++	var event model.Event
++	if db.First(&event, "id = ?", dentist); event.Title != "바꾼 이름" {
++		t.Errorf("바꾼 일정이 되돌아갔다: %q", event.Title)
++	}
++	if err := db.First(&model.Event{}, "title = ?", "독서 모임").Error; !errors.Is(err, gorm.ErrRecordNotFound) {
++		t.Error("지운 일정이 되살아났다")
++	}
++
++	// 달이 바뀌면 그달의 일정이 더해지고 계정은 그대로다.
++	fill("2027-02-01 09:00")
++	if err := db.First(&model.Event{}, "title = ? AND start_at > ?", "독서 모임", "2027-02-01").Error; err != nil {
++		t.Errorf("새 달의 일정이 없다: %v", err)
++	}
++	if got := count(t, db, &model.User{}); got != before["users"] {
++		t.Errorf("계정이 늘었다: %d", got)
++	}
++}
++
++func TestFillReportsTakenName(t *testing.T) {
++	db := testdb.New(t)
++	if err := db.Create(&model.User{Username: "someone", Nickname: "하루"}).Error; err != nil {
++		t.Fatal(err)
++	}
++	if err := Fill(t.Context(), db, time.Now()); err == nil || !strings.Contains(err.Error(), haru) {
++		t.Errorf("err = %v", err)
++	}
++	if got := count(t, db, &model.User{}); got != 1 {
++		t.Errorf("일부만 들어갔다: %d명", got)
++	}
++}
++
++// 비밀번호 없이 들어가므로, 테스트 계정이 아니면 절대 열리지 않아야 한다.
++func TestLoginOnlyOpensTestAccounts(t *testing.T) {
++	db := testdb.New(t)
++	if err := Fill(t.Context(), db, time.Now()); err != nil {
++		t.Fatal(err)
++	}
++	for _, u := range []model.User{
++		{Username: "local_user", Nickname: "로컬", ProviderID: "local_user"},
++		{Username: "kakao_user", Nickname: "카카오", Provider: "kakao", ProviderID: "kakao_user"},
++	} {
++		if err := db.Create(&u).Error; err != nil {
++			t.Fatal(err)
++		}
++	}
++	auth := service.NewAuthService(db, repository.NewUserRepository(db), nil, nil, repository.NewSessionRepository(db))
++	for username, want := range map[string]error{
++		haru: nil, banned: errcode.AccountDisabled,
++		"local_user": errcode.BadCredentials, "kakao_user": errcode.BadCredentials, "nobody": errcode.BadCredentials,
++	} {
++		if _, err := auth.LoginTestAccount(t.Context(), &dto.TestLoginRequest{Username: username}); !errors.Is(err, want) {
++			t.Errorf("%s: err = %v, want %v", username, err, want)
++		}
++	}
++}
+diff --git a/api/internal/dto/authDto.go b/api/internal/dto/authDto.go
+index 440ebce18726e58da71c96ed1584fd0d29f4e211..ab6b69236edf5bca64cb5e0f500410792d3d7fae 100644
+--- a/api/internal/dto/authDto.go
++++ b/api/internal/dto/authDto.go
+@@ -10,6 +10,9 @@ type CreateUserRequest struct {
+ 	Nickname string `json:"nickname" binding:"required,min=2,max=20"`
+ 	Password string `json:"password" binding:"required,min=8,max=72"`
+ 
++	// 비공개 계정으로 시작할지. 고르지 않으면 공개 계정이다.
++	OrbitApproval bool `json:"orbitApproval"`
++
+ 	AgreeTerms   bool `json:"agreeTerms" binding:"required"`
+ 	AgreePrivacy bool `json:"agreePrivacy" binding:"required"`
+ 
+@@ -28,6 +31,9 @@ type CreateOAuthUserRequest struct {
+ 	Username string `json:"username"   binding:"required,min=4,max=20"`
+ 	Nickname string `json:"nickname"   binding:"required,min=2,max=20"`
+ 
++	// 비공개 계정으로 시작할지. 고르지 않으면 공개 계정이다.
++	OrbitApproval bool `json:"orbitApproval"`
++
+ 	AgreeTerms   bool `json:"agreeTerms" binding:"required"`
+ 	AgreePrivacy bool `json:"agreePrivacy" binding:"required"`
+ 
+@@ -62,6 +68,17 @@ type LoginResponse struct {
+ 	SessionTokens
+ }
+ 
++// TestAccount는 로컬에서 비밀번호 없이 들어가는 계정이다.
++type TestAccount struct {
++	Username string `json:"username"`
++	Nickname string `json:"nickname"`
++	Note     string `json:"note"` // 무엇을 확인할 때 쓰는지
++}
++
++type TestLoginRequest struct {
++	Username string `json:"username" binding:"required"`
++}
++
+ type OauthLoginRequest struct {
+ 	Provider string `json:"provider" binding:"required"`
+ 	Code     string `json:"code" binding:"required"`
+diff --git a/api/internal/handler/authHandler.go b/api/internal/handler/authHandler.go
+index b5820d37feeaca9d22e1db48a1e0a07cf12a29d7..cc7e036d0b57c5a33e32ee01f4f9a90e0c443435 100644
+--- a/api/internal/handler/authHandler.go
++++ b/api/internal/handler/authHandler.go
+@@ -17,6 +17,7 @@ type AuthHandler interface {
+ 	CreateOAuthUser(c *gin.Context)
+ 	CheckUsername(c *gin.Context)
+ 	Login(c *gin.Context)
++	LoginTestAccount(c *gin.Context)
+ 	OauthLogin(c *gin.Context)
+ 	Refresh(c *gin.Context)
+ 	Logout(c *gin.Context)
+@@ -37,11 +38,12 @@ func (h *authHandler) CreateUser(c *gin.Context) {
+ 	}
+ 
+ 	req := dto.CreateUserRequest{
+-		Username:     c.PostForm("username"),
+-		Nickname:     c.PostForm("nickname"),
+-		Password:     c.PostForm("password"),
+-		AgreeTerms:   c.PostForm("agreeTerms") == "true",
+-		AgreePrivacy: c.PostForm("agreePrivacy") == "true",
++		Username:      c.PostForm("username"),
++		Nickname:      c.PostForm("nickname"),
++		Password:      c.PostForm("password"),
++		OrbitApproval: c.PostForm("orbitApproval") == "true",
++		AgreeTerms:    c.PostForm("agreeTerms") == "true",
++		AgreePrivacy:  c.PostForm("agreePrivacy") == "true",
+ 	}
+ 
+ 	if len(req.Username) < 4 || len(req.Username) > 20 {
+@@ -79,10 +81,11 @@ func (h *authHandler) CreateOAuthUser(c *gin.Context) {
+ 	}
+ 
+ 	req := dto.CreateOAuthUserRequest{
+-		Username:     c.PostForm("username"),
+-		Nickname:     c.PostForm("nickname"),
+-		AgreeTerms:   c.PostForm("agreeTerms") == "true",
+-		AgreePrivacy: c.PostForm("agreePrivacy") == "true",
++		Username:      c.PostForm("username"),
++		Nickname:      c.PostForm("nickname"),
++		OrbitApproval: c.PostForm("orbitApproval") == "true",
++		AgreeTerms:    c.PostForm("agreeTerms") == "true",
++		AgreePrivacy:  c.PostForm("agreePrivacy") == "true",
+ 	}
+ 
+ 	if len(req.Username) < 4 || len(req.Username) > 20 {
+@@ -143,6 +146,21 @@ func (h *authHandler) Login(c *gin.Context) {
+ 	pkg.Success(c, 200, res)
+ }
+ 
++func (h *authHandler) LoginTestAccount(c *gin.Context) {
++	var req dto.TestLoginRequest
++	if err := c.ShouldBindJSON(&req); err != nil {
++		pkg.FailBinding(c, err)
++		return
++	}
++
++	tokens, err := h.authSvc.LoginTestAccount(c.Request.Context(), &req)
++	if err != nil {
++		failLogin(c, err)
++		return
++	}
++	pkg.Success(c, 200, tokens)
++}
++
+ func (h *authHandler) OauthLogin(c *gin.Context) {
+ 	var req dto.OauthLoginRequest
+ 	if err := c.ShouldBindJSON(&req); err != nil {
+diff --git a/api/internal/handler/router.go b/api/internal/handler/router.go
+index aafbbe19ca2cec0cac6c2ccd831faaebbf865aaf..2d6a80239bbc2cb3bb7d277cfa7fec3684f1d5a5 100644
+--- a/api/internal/handler/router.go
++++ b/api/internal/handler/router.go
+@@ -11,6 +11,7 @@ import (
+ func RegisterRoutes(
+ 	r *gin.Engine,
+ 	passwordLogin bool,
++	testLogin bool,
+ 	internalAPIKey string,
+ 	authHandler AuthHandler,
+ 	eventHandler EventHandler,
+@@ -46,6 +47,9 @@ func RegisterRoutes(
+ 				auth.POST("/signup", authHandler.CreateUser)
+ 				auth.POST("/login", authHandler.Login)
+ 			}
++			if testLogin {
++				auth.POST("/login/test", authHandler.LoginTestAccount)
++			}
+ 		}
+ 
+ 		// 공개 일정은 링크를 받은 비로그인 사용자도 볼 수 있다.
+diff --git a/api/internal/handler/systemHandler.go b/api/internal/handler/systemHandler.go
+index 71608a5d4cca77ff8d83c830bc849b1c68cd3253..1373a3d8b9125e38d88665e7096d5bd762e9712d 100644
+--- a/api/internal/handler/systemHandler.go
++++ b/api/internal/handler/systemHandler.go
+@@ -26,14 +26,16 @@ type SystemHandler interface {
+ type systemHandler struct {
+ 	db           *gorm.DB
+ 	imageUpload  bool
++	testAccounts []dto.TestAccount
+ 	clientErrors *pkg.Attempts
+ }
+ 
+ // 누구나 보낼 수 있으므로 서버 전체에서 10분에 이만큼만 남긴다. 로그 비용이 끝없이 늘지 않는다.
+ const maxClientErrors = 200
+ 
+-func NewSystemHandler(db *gorm.DB, imageUpload bool) SystemHandler {
+-	return &systemHandler{db: db, imageUpload: imageUpload, clientErrors: pkg.NewAttempts(maxClientErrors, 10*time.Minute)}
++// testAccounts는 로컬에서만 넘긴다. 로그인 화면에 그대로 보인다.
++func NewSystemHandler(db *gorm.DB, imageUpload bool, testAccounts []dto.TestAccount) SystemHandler {
++	return &systemHandler{db: db, imageUpload: imageUpload, testAccounts: testAccounts, clientErrors: pkg.NewAttempts(maxClientErrors, 10*time.Minute)}
+ }
+ 
+ // Health는 요청을 처리할 수 있는 상태인지 DB 연결까지 확인한다.
+@@ -54,7 +56,11 @@ func (h *systemHandler) Health(c *gin.Context) {
+ 
+ // GetConfig는 화면이 서버 설정에 따라 달라져야 하는 것을 알려 준다.
+ func (h *systemHandler) GetConfig(c *gin.Context) {
+-	pkg.Success(c, 200, gin.H{"profile_image_upload": h.imageUpload})
++	res := gin.H{"profile_image_upload": h.imageUpload}
++	if len(h.testAccounts) > 0 {
++		res["test_accounts"] = h.testAccounts
++	}
++	pkg.Success(c, 200, res)
+ }
+ 
+ // ReportClientError는 브라우저에서 난 오류를 우리 로그에 남긴다.
+diff --git a/api/internal/model/userModel.go b/api/internal/model/userModel.go
+index 66279097bea0ac9221f5af21b840400508a0806b..d2a16d0b503c45f102f00ecc3a50b74f5f40e5b4 100644
+--- a/api/internal/model/userModel.go
++++ b/api/internal/model/userModel.go
+@@ -17,7 +17,7 @@ type User struct {
+ 	Email string `gorm:"index;type:varchar(254)"`
+ 
+ 	// 소셜 계정 하나로 동시에 가입 요청을 보내도 계정이 하나만 생기도록 유니크 제약을 건다.
+-	Provider   string `gorm:"default:'local';not null;type:varchar(20);uniqueIndex:idx_users_social,where:provider <> 'local'"` // "local", "kakao", "naver"
++	Provider   string `gorm:"default:'local';not null;type:varchar(20);uniqueIndex:idx_users_social,where:provider <> 'local'"` // "local", "kakao", "naver", ProviderTest
+ 	ProviderID string `gorm:"uniqueIndex:idx_users_social,where:provider <> 'local'"`
+ 
+ 	UserStatus string `gorm:"default:'active';not null;type:varchar(20)"` // "active", "suspended", "banned"
+@@ -29,8 +29,8 @@ type User struct {
+ 
+ 	ProfileImage string
+ 
+-	// OrbitApproval이 켜져 있으면 Orbit 요청을 직접 수락해야 한다.
+-	OrbitApproval bool `gorm:"not null;default:true"`
++	// OrbitApproval이 켜져 있으면 비공개 계정이다. Orbit 요청을 직접 수락해야 한다.
++	OrbitApproval bool `gorm:"not null;default:false"`
+ 
+ 	// 종류별로 푸시를 받을지. 꺼도 앱 안의 알림 목록에는 남는다.
+ 	PushOrbit    bool `gorm:"not null;default:true"`
+@@ -46,6 +46,9 @@ type User struct {
+ 	DeletedAt gorm.DeletedAt `gorm:"index;type:timestamptz"`
+ }
+ 
++// ProviderTest는 로컬 테스트 계정이다. 비밀번호가 없고 TEST_DATA를 켰을 때만 들어갈 수 있다.
++const ProviderTest = "test"
++
+ const (
+ 	UserStatusActive    = "active"
+ 	UserStatusSuspended = "suspended"
+diff --git a/api/internal/service/authService.go b/api/internal/service/authService.go
+index 8b94ad6aa73dfa198248a95528c9cc517697cce4..1033faf2ac918ae43e9946865c019af59d8c98ee 100644
+--- a/api/internal/service/authService.go
++++ b/api/internal/service/authService.go
+@@ -41,6 +41,8 @@ type AuthService interface {
+ 	CreateOAuthUser(ctx context.Context, req *dto.CreateOAuthUserRequest) (*dto.SessionTokens, error)
+ 	IsUsernameAvailable(ctx context.Context, req *dto.CheckUsernameRequest) (*dto.CheckUsernameResponse, error)
+ 	Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error)
++	// LoginTestAccount는 비밀번호 없이 로컬 테스트 계정으로 들어간다. TEST_DATA를 켰을 때만 열어야 한다.
++	LoginTestAccount(ctx context.Context, req *dto.TestLoginRequest) (*dto.SessionTokens, error)
+ 	OauthLogin(context.Context, *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error)
+ 	// Refresh는 세션이 살아 있으면 새 access token을 준다.
+ 	Refresh(ctx context.Context, refreshToken string) (*dto.SessionTokens, error)
+@@ -92,6 +94,8 @@ func (s *authService) CreateUser(ctx context.Context, req *dto.CreateUserRequest
+ 
+ 		Provider: "local",
+ 
++		OrbitApproval: req.OrbitApproval,
++
+ 		TermsVersion:   constants.CurrentTermsVersion,
+ 		PrivacyVersion: constants.CurrentPrivacyVersion,
+ 
+@@ -146,6 +150,8 @@ func (s *authService) CreateOAuthUser(ctx context.Context, req *dto.CreateOAuthU
+ 		Provider:   claims.Provider,
+ 		ProviderID: claims.ProviderID,
+ 
++		OrbitApproval: req.OrbitApproval,
++
+ 		TermsVersion:   constants.CurrentTermsVersion,
+ 		PrivacyVersion: constants.CurrentPrivacyVersion,
+ 
+@@ -246,6 +252,19 @@ func (s *authService) Login(ctx context.Context, req *dto.LoginRequest) (*dto.Lo
+ 	return &dto.LoginResponse{Username: user.Username, SessionTokens: *tokens}, nil
+ }
+ 
++func (s *authService) LoginTestAccount(ctx context.Context, req *dto.TestLoginRequest) (*dto.SessionTokens, error) {
++	// 제공자까지 확인하므로 실제로 가입한 계정은 아이디를 알아도 열리지 않는다.
++	user, err := s.userRepo.FindByProviderInfo(ctx, model.ProviderTest, req.Username)
++	if errors.Is(err, gorm.ErrRecordNotFound) {
++		return nil, errcode.BadCredentials
++	}
++	if err != nil {
++		slog.ErrorContext(ctx, "test login failed: user lookup", "username", req.Username, "error", err)
++		return nil, err
++	}
++	return s.startSession(ctx, user)
++}
++
+ // OauthLogin은 인가 코드를 제공자에게 확인해 얻은 ID로만 사용자를 찾는다.
+ func (s *authService) OauthLogin(ctx context.Context, req *dto.OauthLoginRequest) (*dto.OauthLoginResponse, error) {
+ 	providerID, err := s.oauth.Verify(ctx, req.Provider, req.Code, req.State)
+diff --git a/api/internal/service/orbitService_test.go b/api/internal/service/orbitService_test.go
+index eee866ea5434020d0e77bef4ab72a002ea9d728b..226a280fd22c2b996e194107577bf9308fed5c7f 100644
+--- a/api/internal/service/orbitService_test.go
++++ b/api/internal/service/orbitService_test.go
+@@ -22,7 +22,7 @@ func TestOrbitApproval(t *testing.T) {
+ 
+ 	newUser := func(name string) string {
+ 		t.Helper()
+-		u := &model.User{Username: name, Nickname: name}
++		u := &model.User{Username: name, Nickname: name, OrbitApproval: true}
+ 		if err := users.CreateUser(t.Context(), nil, u); err != nil {
+ 			t.Fatal(err)
+ 		}
+diff --git a/web/src/lib/api/user.ts b/web/src/lib/api/user.ts
+index 178215c643468c106d4d1853d43fab3ca3c0c3a6..d27e478edf93f067a5b2e846d6a7fd5b59cf8a63 100644
+--- a/web/src/lib/api/user.ts
++++ b/web/src/lib/api/user.ts
+@@ -1,7 +1,7 @@
+ import type { OrbitStatus, UpdateProfileRequest } from '$lib/types/user';
+ import { request } from './client';
+ 
+-// 상대가 승인을 켜 두었으면 'pending', 아니면 바로 'accepted'가 돌아온다.
++// 상대가 비공개 계정이면 'pending', 아니면 바로 'accepted'가 돌아온다.
+ export const enterOrbit = async (userid: string): Promise<OrbitStatus> =>
+ 	(await request<{ orbit_status: OrbitStatus }>(`/users/${userid}/orbit`, { method: 'POST' }))
+ 		.orbit_status;
+diff --git a/web/src/lib/components/AccountType.svelte b/web/src/lib/components/AccountType.svelte
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4787ff82232bd513fa64a8abe64ccad4bdab53f
+--- /dev/null
++++ b/web/src/lib/components/AccountType.svelte
+@@ -0,0 +1,86 @@
++<script lang="ts">
++	import Icon, { type IconName } from './Icon.svelte';
++
++	// API의 orbit_approval. true면 Orbit 요청을 직접 수락하는 비공개 계정이다.
++	let { approval = $bindable() }: { approval: boolean } = $props();
++
++	const TYPES: { approval: boolean; icon: IconName; label: string; help: string }[] = [
++		{
++			approval: false,
++			icon: 'globe',
++			label: '공개 계정',
++			help: "누구나 바로 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다."
++		},
++		{
++			approval: true,
++			icon: 'lock',
++			label: '비공개 계정',
++			help: "내가 수락한 사람만 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다."
++		}
++	];
++</script>
++
++<fieldset>
++	<legend class="field-label">계정 공개</legend>
++	{#each TYPES as type (type.label)}
++		<label>
++			<input type="radio" name="account-type" value={type.approval} bind:group={approval} />
++			<Icon name={type.icon} size={20} />
++			<span><b>{type.label}</b><span class="hint">{type.help}</span></span>
++		</label>
++	{/each}
++</fieldset>
++
++<style>
++	fieldset {
++		display: flex;
++		flex-direction: column;
++		gap: var(--space-xs);
++		min-width: 0;
++		margin: 0;
++		padding: 0;
++		border: 0;
++	}
++	legend {
++		margin-bottom: var(--space-xs);
++	}
++	label {
++		position: relative;
++		display: flex;
++		align-items: center;
++		gap: var(--space-sm);
++		padding: var(--space-sm);
++		border: 1px solid var(--border-input);
++		border-radius: var(--radius-md);
++		color: var(--text-secondary);
++		cursor: pointer;
++	}
++	label > span {
++		flex: 1;
++		min-width: 0;
++	}
++	b {
++		display: block;
++		color: var(--text-primary);
++		font-size: 0.875rem;
++		font-weight: 600;
++	}
++	input {
++		position: absolute;
++		inset: 0;
++		width: 100%;
++		height: 100%;
++		margin: 0;
++		opacity: 0;
++		cursor: pointer;
++	}
++	label:has(:checked) {
++		background: rgba(var(--planet-primary-rgb), 0.14);
++		border-color: var(--planet-primary-text);
++		color: var(--planet-primary-text);
++	}
++	label:has(:focus-visible) {
++		outline: 2px solid var(--planet-primary-text);
++		outline-offset: 2px;
++	}
++</style>
+diff --git a/web/src/lib/components/EventModal.svelte b/web/src/lib/components/EventModal.svelte
+index 30601d99ecd7b0d9d9d377a753f6b43ac553f355..d66bfeab28b7bb66281324bc7760f40e1695efa8 100644
+--- a/web/src/lib/components/EventModal.svelte
++++ b/web/src/lib/components/EventModal.svelte
+@@ -117,7 +117,7 @@
+ 
+ 	const visibilityHelp = $derived(
+ 		visibility === 'orbiters' && page.data.user?.orbit_approval === false
+-			? 'Orbit 승인을 꺼 두어, 누구나 나를 Orbit하면 볼 수 있습니다.'
++			? '공개 계정이라 누구나 나를 Orbit하면 볼 수 있습니다.'
+ 			: VISIBILITY_OPTIONS.find((option) => option.value === visibility)?.help
+ 	);
+ 
+diff --git a/web/src/lib/components/Landing.svelte b/web/src/lib/components/Landing.svelte
+index 1b38944a83ec99da379b4c9d3c923475c8c36355..3b90d844d489f1f87f592032ed217b34d72cb309 100644
+--- a/web/src/lib/components/Landing.svelte
++++ b/web/src/lib/components/Landing.svelte
+@@ -19,7 +19,7 @@
+ 		{
+ 			icon: 'people',
+ 			title: '볼 사람은 내가 결정',
+-			text: "'Orbit 공개' 일정은 내가 수락한 사람만 볼 수 있습니다."
++			text: '비공개 계정으로 바꾸면 내가 수락한 사람만 나를 Orbit할 수 있습니다.'
+ 		}
+ 	];
+ 	// 실제 달력과 같은 모양의 한 주. day는 요일(0은 일요일)이다.
+diff --git a/web/src/lib/components/TestAccounts.svelte b/web/src/lib/components/TestAccounts.svelte
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc0fd8ecf108c72a3e0b450d96874d98ac36067c
+--- /dev/null
++++ b/web/src/lib/components/TestAccounts.svelte
+@@ -0,0 +1,59 @@
++<script lang="ts">
++	import type { TestAccount } from '$lib/types/auth';
++	import Avatar from './Avatar.svelte';
++
++	// 로컬에서 API의 TEST_DATA를 켰을 때만 보인다.
++	let { accounts }: { accounts: TestAccount[] } = $props();
++</script>
++
++<section>
++	<h2 class="field-label">테스트 계정으로 시작</h2>
++	<p class="hint">내 PC에서만 보입니다. 누르면 바로 로그인됩니다.</p>
++	<form method="POST" action="?/test">
++		{#each accounts as account (account.username)}
++			<button name="username" value={account.username}>
++				<Avatar name={account.nickname} size={36} />
++				<span><b>{account.nickname}</b><span class="hint">{account.note}</span></span>
++			</button>
++		{/each}
++	</form>
++</section>
++
++<style>
++	section {
++		padding-top: var(--space-md);
++		border-top: 1px solid var(--border);
++	}
++	form {
++		display: flex;
++		flex-direction: column;
++		margin: var(--space-xs) calc(var(--space-xs) * -1) 0;
++	}
++	button {
++		display: flex;
++		align-items: center;
++		gap: var(--space-sm);
++		min-height: var(--tap);
++		padding: var(--space-xs);
++		background: none;
++		border: 0;
++		border-radius: var(--radius-md);
++		text-align: left;
++		cursor: pointer;
++	}
++	button > span:last-child {
++		flex: 1;
++		min-width: 0;
++	}
++	b {
++		display: block;
++		color: var(--text-primary);
++		font-size: 0.875rem;
++		font-weight: 600;
++	}
++	@media (hover: hover) {
++		button:hover {
++			background: rgba(var(--planet-primary-rgb), 0.1);
++		}
++	}
++</style>
+diff --git a/web/src/lib/server/config.ts b/web/src/lib/server/config.ts
+index 6bbe0ed95c6056e80ea12a3c27e8813d226f25b7..4a89cc96d85cc9fa5d49169d9ba6688889f0f27e 100644
+--- a/web/src/lib/server/config.ts
++++ b/web/src/lib/server/config.ts
+@@ -1,7 +1,17 @@
++import type { TestAccount } from '$lib/types/auth';
+ import { callApi } from './api';
+ 
+-// 새 프로필 사진을 받는지 API에 묻는다. 확인하지 못하면 올렸다가 실패하지 않도록 받지 않는 것으로 본다.
+-export async function canUploadImage(fetchFn: typeof fetch): Promise<boolean> {
++type Config = {
++	canUploadImage: boolean;
++	testAccounts: TestAccount[]; // 로컬에서 TEST_DATA를 켰을 때만 있다
++};
++
++// 서버 설정에 따라 화면이 달라지는 것을 API에 묻는다. 확인하지 못하면 모두 꺼진 것으로 본다.
++export async function getConfig(fetchFn: typeof fetch): Promise<Config> {
+ 	const res = await callApi(fetchFn, '/config');
+-	return res.ok ? (await res.json()).profile_image_upload === true : false;
++	const body = res.ok ? await res.json() : {};
++	return {
++		canUploadImage: body.profile_image_upload === true,
++		testAccounts: body.test_accounts ?? []
++	};
+ }
+diff --git a/web/src/lib/server/oauth.ts b/web/src/lib/server/oauth.ts
+index 47aa97838dbe61083a6d0a616610638074cf5a2f..6b4bd4e874ceb85cee456ec9046d8a45e5783784 100644
+--- a/web/src/lib/server/oauth.ts
++++ b/web/src/lib/server/oauth.ts
+@@ -53,7 +53,7 @@ export function authorizeUrl(cookies: Cookies, provider: Provider): string {
+ }
+ 
+ // 로그인 화면에 오류 번호를 전한다.
+-const failedLoginPath = (ref?: ErrorRef) =>
++export const failedLoginPath = (ref?: ErrorRef) =>
+ 	'/login?error=oauth' + (ref ? `&code=${ref.code}&id=${ref.requestId}` : '');
+ 
+ export async function handleOAuthCallback(
+diff --git a/web/src/lib/types/auth.ts b/web/src/lib/types/auth.ts
+index c18e12bfc20a14cea70f250f2462d2acdee4ff67..d5003fc5aa112bc535077f0d0bfbbbd2b3818f96 100644
+--- a/web/src/lib/types/auth.ts
++++ b/web/src/lib/types/auth.ts
+@@ -9,10 +9,18 @@ export interface CreateUserBody {
+ export interface CreateOAuthUserBody {
+ 	username: string;
+ 	nickname: string;
++	orbitApproval: boolean;
+ 	agreeTerms: boolean;
+ 	agreePrivacy: boolean;
+ }
+ 
++// 로컬에서 비밀번호 없이 들어가는 계정
++export interface TestAccount {
++	username: string;
++	nickname: string;
++	note: string;
++}
++
+ export interface CheckUsernameResponse {
+ 	username: string;
+ 	available: boolean;
+diff --git a/web/src/routes/(app)/events/[id]/+page.svelte b/web/src/routes/(app)/events/[id]/+page.svelte
+index 34a158caf15435a774567d174ad0c103dcf7e01a..20072f51b2987daad97449b6e50916927aef98cd 100644
+--- a/web/src/routes/(app)/events/[id]/+page.svelte
++++ b/web/src/routes/(app)/events/[id]/+page.svelte
+@@ -30,7 +30,7 @@
+ 
+ 	const SHARE_HELP = {
+ 		private: "'나만 보기' 일정이라 링크를 받은 사람은 볼 수 없습니다.",
+-		orbiters: '내가 수락한 Orbit만 로그인한 뒤 볼 수 있습니다.',
++		orbiters: '나를 Orbit한 사람만 로그인한 뒤 볼 수 있습니다.',
+ 		public: '링크를 받은 누구나 로그인하지 않고도 볼 수 있습니다.'
+ 	};
+ 
+diff --git a/web/src/routes/(app)/settings/profile/+page.server.ts b/web/src/routes/(app)/settings/profile/+page.server.ts
+index 5514b98c0e50a2496a6169234922aacd8baa6c06..7fe185f557de1d51908957cb284580527ae852ed 100644
+--- a/web/src/routes/(app)/settings/profile/+page.server.ts
++++ b/web/src/routes/(app)/settings/profile/+page.server.ts
+@@ -1,9 +1,9 @@
+ import { redirect } from '@sveltejs/kit';
+-import { canUploadImage } from '$lib/server/config';
++import { getConfig } from '$lib/server/config';
+ import type { PageServerLoad } from './$types';
+ 
+ export const load: PageServerLoad = async ({ parent, fetch }) => {
+ 	const { user } = await parent();
+ 	if (!user) redirect(302, '/login');
+-	return { user, canUploadImage: await canUploadImage(fetch) };
++	return { user, canUploadImage: (await getConfig(fetch)).canUploadImage };
+ };
+diff --git a/web/src/routes/(app)/settings/profile/+page.svelte b/web/src/routes/(app)/settings/profile/+page.svelte
+index 9c68e64b876665bab2867871b5f9a82bb749bb77..d26efc2bf41ad154db9096ca3778a3568ed9712a 100644
+--- a/web/src/routes/(app)/settings/profile/+page.svelte
++++ b/web/src/routes/(app)/settings/profile/+page.svelte
+@@ -6,6 +6,7 @@
+ 	import { logout } from '$lib/api/auth';
+ 	import { deleteProfileImage, updateProfile, uploadProfileImage } from '$lib/api/user';
+ 	import AccountPage from '$lib/components/AccountPage.svelte';
++	import AccountType from '$lib/components/AccountType.svelte';
+ 	import Avatar from '$lib/components/Avatar.svelte';
+ 	import DeleteAccountModal from '$lib/components/DeleteAccountModal.svelte';
+ 	import Icon from '$lib/components/Icon.svelte';
+@@ -131,18 +132,15 @@
+ 		</label>
+ 
+ 		<div>
+-			<label class="switch-row">
+-				<span class="field-label">Orbit 승인 받기</span>
+-				<input class="switch" type="checkbox" role="switch" bind:checked={orbitApproval} />
+-			</label>
+-			<p class="hint">
+-				{#if orbitApproval}
+-					내가 수락한 사람만 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
+-				{:else}
+-					누구나 바로 나를 Orbit하고 'Orbit 공개' 일정을 볼 수 있습니다.
+-					{#if user.orbit_approval}저장하면 받은 요청도 모두 수락됩니다.{/if}
+-				{/if}
+-			</p>
++			<AccountType bind:approval={orbitApproval} />
++			{#if user.orbit_approval && !orbitApproval}
++				<p class="hint note">저장하면 받은 요청이 모두 수락됩니다.</p>
++			{:else if !user.orbit_approval && orbitApproval}
++				<p class="hint note">
++					이미 나를 Orbit한 사람은 그대로 남습니다. <a href={resolve('/orbiters')}>목록</a>에서
++					내보낼 수 있습니다.
++				</p>
++			{/if}
+ 		</div>
+ 
+ 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
+@@ -214,6 +212,13 @@
+ 		flex: 1;
+ 		color: var(--text-primary);
+ 	}
++	.note {
++		margin-top: var(--space-xs);
++	}
++	.note a {
++		color: var(--planet-primary-text);
++		font-weight: 600;
++	}
+ 	.save {
+ 		align-self: flex-end;
+ 	}
+diff --git a/web/src/routes/(auth)/login/+page.server.ts b/web/src/routes/(auth)/login/+page.server.ts
+index 4b5c71afb8e5dd6870297586d9866a58d8e3cb54..bb3cdb036fca83bc87f1d9dd84d1d3b0912ab073 100644
+--- a/web/src/routes/(auth)/login/+page.server.ts
++++ b/web/src/routes/(auth)/login/+page.server.ts
+@@ -1,11 +1,16 @@
+ import { redirect } from '@sveltejs/kit';
+-import { disabledReason } from '$lib/server/disabled';
+-import { rememberNext } from '$lib/server/loginNext';
++import { callApi } from '$lib/server/api';
++import { getConfig } from '$lib/server/config';
++import { disabledReason, rememberDisabledReason } from '$lib/server/disabled';
++import { refOf } from '$lib/server/fail';
++import { setSessionCookies } from '$lib/server/fetchWithRefresh';
++import { rememberNext, takeNext } from '$lib/server/loginNext';
++import { failedLoginPath } from '$lib/server/oauth';
+ import { toRef } from '$lib/utils/errorRef';
+ import { isReturnable } from '$lib/utils/login';
+-import type { PageServerLoad } from './$types';
++import type { Actions, PageServerLoad } from './$types';
+ 
+-export const load: PageServerLoad = async ({ parent, url, cookies }) => {
++export const load: PageServerLoad = async ({ parent, url, cookies, fetch }) => {
+ 	const { user } = await parent();
+ 	const next = url.searchParams.get('next');
+ 	if (user) redirect(302, isReturnable(next) ? next : '/');
+@@ -14,7 +19,28 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
+ 	const error = url.searchParams.get('error');
+ 	return {
+ 		error,
++		testAccounts: (await getConfig(fetch)).testAccounts,
+ 		ref: toRef(url.searchParams.get('code'), url.searchParams.get('id')),
+ 		disabled: error === 'disabled' ? { reason: disabledReason(cookies) } : null
+ 	};
+ };
++
++export const actions: Actions = {
++	// 로컬 테스트 계정. API는 TEST_DATA를 켰을 때만 이 주소를 연다.
++	test: async ({ request, fetch, cookies }) => {
++		const username = (await request.formData()).get('username');
++		const res = await callApi(fetch, '/auth/login/test', {
++			method: 'POST',
++			headers: { 'Content-Type': 'application/json' },
++			body: JSON.stringify({ username })
++		});
++		if (res.status === 403) {
++			await rememberDisabledReason(cookies, res);
++			redirect(303, '/login?error=disabled');
++		}
++		if (!res.ok) redirect(303, failedLoginPath(await refOf(res)));
++
++		setSessionCookies(cookies, await res.json());
++		redirect(303, takeNext(cookies));
++	}
++};
+diff --git a/web/src/routes/(auth)/login/+page.svelte b/web/src/routes/(auth)/login/+page.svelte
+index f4b50ab28355b93b6f113f023513267dadc3b151..2b943fd9d4817de0fad4a81665b98f8ae5f7ac5f 100644
+--- a/web/src/routes/(auth)/login/+page.svelte
++++ b/web/src/routes/(auth)/login/+page.svelte
+@@ -3,6 +3,7 @@
+ 	import ErrorNumber from '$lib/components/ErrorNumber.svelte';
+ 	import LegalLinks from '$lib/components/LegalLinks.svelte';
+ 	import LoginButtons from '$lib/components/LoginButtons.svelte';
++	import TestAccounts from '$lib/components/TestAccounts.svelte';
+ 	import type { PageData } from './$types';
+ 
+ 	let { data }: { data: PageData } = $props();
+@@ -37,6 +38,7 @@
+ 
+ 	<LoginButtons />
+ 	<p class="hint">처음이라면 로그인한 뒤 프로필을 만듭니다.</p>
++	{#if data.testAccounts.length}<TestAccounts accounts={data.testAccounts} />{/if}
+ </div>
+ 
+ <LegalLinks />
+diff --git a/web/src/routes/(auth)/welcome/+page.server.ts b/web/src/routes/(auth)/welcome/+page.server.ts
+index db9f57aa742532832adb356c907ceb88aae21f3a..3290283b336010b64c2e29a2b42b17ecaa3c20a0 100644
+--- a/web/src/routes/(auth)/welcome/+page.server.ts
++++ b/web/src/routes/(auth)/welcome/+page.server.ts
+@@ -1,6 +1,6 @@
+-import { canUploadImage } from '$lib/server/config';
++import { getConfig } from '$lib/server/config';
+ import type { PageServerLoad } from './$types';
+ 
+ export const load: PageServerLoad = async ({ fetch }) => ({
+-	canUploadImage: await canUploadImage(fetch)
++	canUploadImage: (await getConfig(fetch)).canUploadImage
+ });
+diff --git a/web/src/routes/(auth)/welcome/+page.svelte b/web/src/routes/(auth)/welcome/+page.svelte
+index e63eed8f209e32dfb91dded8113ef71fc58cd5a7..f82b12553a6b4f99ecceab1e4c8449d9dd625fee 100644
+--- a/web/src/routes/(auth)/welcome/+page.svelte
++++ b/web/src/routes/(auth)/welcome/+page.svelte
+@@ -5,6 +5,7 @@
+ 	import { ApiError, errorText } from '$lib/api/client';
+ 	import { createOAuthUser, checkUsername } from '$lib/api/auth';
+ 	import { validateNickname } from '$lib/utils/validation';
++	import AccountType from '$lib/components/AccountType.svelte';
+ 	import Avatar from '$lib/components/Avatar.svelte';
+ 	import TermsAgreement from '$lib/components/TermsAgreement.svelte';
+ 	import type { PageData } from './$types';
+@@ -18,6 +19,7 @@
+ 	let usernameMsg = $state('');
+ 	let usernameOk = $state(false);
+ 	let nicknameMsg = $state('');
++	let orbitApproval = $state(false);
+ 	let agreeTerms = $state(false);
+ 	let agreePrivacy = $state(false);
+ 
+@@ -111,7 +113,7 @@
+ 		try {
+ 			// 가입 요청 하나에 이미지까지 함께 전송 (multipart/form-data)
+ 			const { next } = await createOAuthUser(
+-				{ username, nickname, agreeTerms, agreePrivacy },
++				{ username, nickname, orbitApproval, agreeTerms, agreePrivacy },
+ 				profileImageFile
+ 			);
+ 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- 서버가 확인한 우리 사이트의 주소
+@@ -185,6 +187,14 @@
+ 			>
+ 		</label>
+ 
++		<div>
++			<AccountType bind:approval={orbitApproval} />
++			<p class="hint note">
++				새 일정은 '나만 보기'로 시작하며, 일정마다 바꿀 수 있습니다. 계정 공개는 나중에 설정에서
++				바꿀 수 있습니다.
++			</p>
++		</div>
++
+ 		<TermsAgreement bind:agreeTerms bind:agreePrivacy />
+ 
+ 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
+@@ -214,6 +224,9 @@
+ 		outline: 2px solid var(--planet-primary-text);
+ 		outline-offset: 2px;
+ 	}
++	.note {
++		margin-top: var(--space-xs);
++	}
+ 	.ok {
+ 		color: var(--planet-primary-text);
+ 	}
