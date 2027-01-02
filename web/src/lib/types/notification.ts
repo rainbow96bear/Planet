@@ -7,7 +7,10 @@ export interface Notification {
 		| 'comment'
 		| 'reaction'
 		| 'event_reminder'
-		| 'event_hidden';
+		| 'event_hidden'
+		| 'event_going'
+		| 'event_changed'
+		| 'event_canceled';
 	is_read: boolean;
 	created_at: string;
 	actor_id: string;
@@ -16,9 +19,9 @@ export interface Notification {
 	actor_profile_image: string;
 	// 일정에 대한 알림에만 있다.
 	event_id?: string;
-	// 내 일정에 대한 알림(event_reminder, event_hidden)에만 있다.
+	// event_로 시작하는 알림에만 있다.
 	event_title?: string;
-	// event_reminder에만 있다.
+	// 내 달력에서 볼 알림(event_reminder, event_changed, event_canceled)에만 있다.
 	event_start_at?: string;
 	event_end_at?: string;
 }

@@ -25,14 +25,24 @@
 	] as const;
 
 	const MESSAGE: Record<
-		Exclude<Notification['type'], 'event_reminder' | 'event_hidden'>,
+		Exclude<
+			Notification['type'],
+			'event_reminder' | 'event_hidden' | 'event_changed' | 'event_canceled'
+		>,
 		string
 	> = {
 		orbit_entered: '님이 나를 Orbit했습니다',
 		orbit_requested: '님이 Orbit을 요청했습니다',
 		orbit_accepted: '님이 Orbit 요청을 수락했습니다',
+		event_going: '님이 내 일정에 간다고 했습니다',
 		reaction: '님이 내 일정에 반응했습니다',
 		comment: '님이 내 일정에 댓글을 남겼습니다'
+	};
+
+	const NOTICE = {
+		event_reminder: '',
+		event_changed: ' 일정이 바뀌었습니다',
+		event_canceled: ' 일정이 취소됐습니다'
 	};
 
 	let notifications = $state<Notification[]>([]);
@@ -47,7 +57,7 @@
 	);
 
 	function category(type: Notification['type']) {
-		if (type === 'event_reminder' || type === 'event_hidden') return 'reminder';
+		if (type.startsWith('event_') && type !== 'event_going') return 'reminder';
 		return type.startsWith('orbit_') ? 'orbit' : 'reaction';
 	}
 
@@ -130,10 +140,12 @@
 								: resolve('/(app)/@[username]', { username: n.actor_username })}
 					onclick={onNavigate}
 				>
-					{#if n.type === 'event_reminder' && n.event_start_at && n.event_end_at}
-						<span class="calendar"><Icon name="calendar" /></span>
+					{#if (n.type === 'event_reminder' || n.type === 'event_changed' || n.type === 'event_canceled') && n.event_start_at && n.event_end_at}
+						<span class="calendar"
+							><Icon name={n.type === 'event_canceled' ? 'close' : 'calendar'} /></span
+						>
 						<span class="text">
-							<b>{n.event_title}</b>
+							<span><b>{n.event_title}</b>{NOTICE[n.type]}</span>
 							<span class="hint">
 								{formatEventWhen(
 									n.event_start_at,
@@ -148,11 +160,13 @@
 							<span class="hint">운영자가 숨긴 일정입니다. 이유 보기 · {timeAgo(n.created_at)}</span
 							>
 						</span>
-					{:else if n.type !== 'event_reminder'}
+					{:else if n.type !== 'event_reminder' && n.type !== 'event_changed' && n.type !== 'event_canceled'}
 						<Avatar name={n.actor_nickname} src={n.actor_profile_image} />
 						<span class="text">
 							<span><b>{n.actor_nickname}</b>{MESSAGE[n.type]}</span>
-							<span class="hint">{timeAgo(n.created_at)}</span>
+							<span class="hint"
+								>{n.event_title ? `${n.event_title} · ` : ''}{timeAgo(n.created_at)}</span
+							>
 						</span>
 					{/if}
 					{#if !n.is_read}<span class="dot"><span class="sr-only">안 읽음</span></span>{/if}

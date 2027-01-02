@@ -82,6 +82,8 @@ type UpdateEventResponse struct {
 	RemindBefore *int             `json:"remind_before"`
 	SeriesID     *string          `json:"series_id"`
 	Hidden       bool             `json:"hidden"`
+	CopiedFromID *string          `json:"copied_from_id"`
+	Canceled     bool             `json:"canceled"`
 }
 
 type DeleteEventRequest struct {
@@ -113,7 +115,10 @@ type GetEventsByMonthResponse struct {
 	// 본인에게만 알려 준다.
 	RemindBefore *int    `json:"remind_before"`
 	SeriesID     *string `json:"series_id"`
-	Hidden       bool    `json:"hidden"` // 운영자가 다른 사람에게 보이지 않게 했는지
+	Hidden       bool    `json:"hidden"`         // 운영자가 다른 사람에게 보이지 않게 했는지
+	CopiedFromID *string `json:"copied_from_id"` // 다른 사람의 일정을 추가한 것이면 원래 일정
+
+	Canceled bool `json:"canceled"` // 추가한 뒤 원래 일정이 취소됐는지
 }
 
 // EventDetailResponse는 일정 상세 페이지에 필요한 모든 값이다.
@@ -134,12 +139,26 @@ type EventDetailResponse struct {
 
 	// 내 일정에 이미 추가했는지
 	IsCopied bool `json:"is_copied"`
+	IsGoing  bool `json:"is_going"`
+
+	GoingCount int64 `json:"going_count"`
+	// 가는 사람 중 내가 볼 수 있는 사람. 일정을 올린 사람은 모두, 나머지는 자기가 Orbit한 사람만 본다.
+	// 나는 IsGoing으로 알 수 있어 뺀다.
+	GoingPeople []*EventAttendee `json:"going_people"`
+}
+
+type EventAttendee struct {
+	Username     string `json:"username"`
+	Nickname     string `json:"nickname"`
+	ProfileImage string `json:"profile_image"`
 }
 
 type CopyEventRequest struct {
 	ID           string `json:"-"`
 	UserID       string `json:"-"`
 	RemindBefore *int   `json:"remind_before" binding:"omitempty,min=-1440,max=10080"`
+	// 간다고 알릴지. false면 나만 보게 추가한다.
+	Going bool `json:"going"`
 }
 
 type SetCompletionRequest struct {

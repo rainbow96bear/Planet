@@ -13,7 +13,7 @@ import (
 func TestSetCompletionIsIdempotent(t *testing.T) {
 	db := testdb.New(t)
 	events := repository.NewEventRepository(db)
-	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db))
+	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db), &fakePusher{})
 
 	user := &model.User{Username: "owner", Nickname: "owner"}
 	if err := db.Create(user).Error; err != nil {

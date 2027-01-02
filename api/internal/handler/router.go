@@ -64,6 +64,7 @@ func RegisterRoutes(
 			events.PUT("/:event_id/completion", eventHandler.SetCompletion)
 
 			events.POST("/:event_id/copy", eventHandler.CopyEvent)
+			events.DELETE("/:event_id/copy", eventHandler.RemoveCopy)
 			events.POST("/:event_id/reactions", reactionHandler.AddReaction)
 			events.DELETE("/:event_id/reactions", reactionHandler.RemoveReaction)
 		}

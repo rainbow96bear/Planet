@@ -15,7 +15,7 @@ func TestPlaceAndLink(t *testing.T) {
 	db := testdb.New(t)
 	users := repository.NewUserRepository(db)
 	events := repository.NewEventRepository(db)
-	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db))
+	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db), &fakePusher{})
 
 	owner := &model.User{Username: "owner", Nickname: "주인"}
 	friend := &model.User{Username: "friend", Nickname: "친구"}

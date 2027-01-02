@@ -167,6 +167,9 @@ func (f filler) plan(p plan, days []time.Time, period string, postedAt time.Time
 		if err != nil {
 			return err
 		}
+		if err := f.going(p, event.ID, postedAt.Add(10*time.Minute)); err != nil {
+			return err
+		}
 		// 반복 일정은 앱에서 등록할 때처럼 첫 일정만 활동에 올린다.
 		if !added || i > 0 {
 			continue
@@ -193,6 +196,33 @@ func (f filler) react(p plan, eventID string, at time.Time) error {
 			if err := f.notify(p.owner, who, model.NotificationTypeReaction, model.NotificationTargetTypeEvent, eventID, at); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// going은 일정을 그 사람의 달력에 추가한다. 이전 버전에서 넣은 일정에도 더하며, 그사이 고치거나 지웠을 수 있어 지금 값을 읽는다.
+func (f filler) going(p plan, eventID string, at time.Time) error {
+	for _, who := range p.going {
+		var source model.Event
+		res := f.tx.Limit(1).Find(&source, "id = ?", eventID)
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		added, err := f.add(&model.Event{
+			BaseModel: model.BaseModel{ID: id(who, "going", eventID), CreatedAt: at},
+			UserID:    id(who), Title: source.Title, Description: source.Description, Place: source.Place, Link: source.Link,
+			StartAt: source.StartAt, EndAt: source.EndAt, IsCompleted: source.EndAt.Before(f.now),
+			Visibility: private, CopiedFromID: &source.ID, Going: true,
+		})
+		if err != nil {
+			return err
+		}
+		if !added {
+			continue
+		}
+		if err := f.notify(p.owner, who, model.NotificationTypeEventGoing, model.NotificationTargetTypeEvent, eventID, at); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -34,6 +34,8 @@ type Pusher interface {
 	PushFrom(ctx context.Context, receiverID, actorID string, nType model.NotificationType, eventID string)
 	// PushReminder는 내 일정이 곧 시작함을 알린다.
 	PushReminder(ctx context.Context, event *model.Event, now time.Time)
+	// PushEventNotice는 추가한 일정이 바뀌거나 취소됐음을 알린다. event는 원래 일정이다.
+	PushEventNotice(ctx context.Context, receiverIDs []string, event *model.Event, nType model.NotificationType, now time.Time)
 }
 
 type PushService interface {
@@ -53,12 +55,12 @@ type PushSender interface {
 }
 
 type pushJob struct {
-	ctx        context.Context // 푸시가 실패해도 어느 요청에서 시작됐는지 알 수 있다
-	receiverID string
-	nType      model.NotificationType
-	actorID    string      // 다른 사람의 행동일 때
-	eventID    string      // 일정에 대한 행동일 때
-	message    PushMessage // 일정 알림일 때
+	ctx         context.Context // 푸시가 실패해도 어느 요청에서 시작됐는지 알 수 있다
+	receiverIDs []string        // 보낼 내용이 같은 사람들
+	nType       model.NotificationType
+	actorID     string      // 다른 사람의 행동일 때
+	eventID     string      // 일정에 대한 행동일 때
+	message     PushMessage // 일정 알림일 때
 }
 
 type pushService struct {
@@ -79,7 +81,9 @@ func NewPushService(pushRepo repository.PushRepository, userRepo repository.User
 		go func() {
 			defer s.wg.Done()
 			for job := range s.jobs {
-				s.deliver(job.ctx, job)
+				for _, receiverID := range job.receiverIDs {
+					s.deliver(job.ctx, receiverID, job)
+				}
 			}
 		}()
 	}
@@ -104,15 +108,32 @@ func (s *pushService) Close(ctx context.Context) {
 }
 
 func (s *pushService) PushFrom(ctx context.Context, receiverID, actorID string, nType model.NotificationType, eventID string) {
-	s.enqueue(ctx, pushJob{receiverID: receiverID, actorID: actorID, nType: nType, eventID: eventID})
+	s.enqueue(ctx, pushJob{receiverIDs: []string{receiverID}, actorID: actorID, nType: nType, eventID: eventID})
 }
 
 func (s *pushService) PushReminder(ctx context.Context, event *model.Event, now time.Time) {
-	s.enqueue(ctx, pushJob{receiverID: event.UserID, nType: model.NotificationTypeEventReminder, message: PushMessage{
+	s.enqueue(ctx, pushJob{receiverIDs: []string{event.UserID}, nType: model.NotificationTypeEventReminder, message: PushMessage{
 		Title: event.Title,
 		Body:  formatEventTime(event.StartAt, event.EndAt, now),
 		URL:   "/?date=" + event.StartAt.In(kst).Format(time.DateOnly),
 		Tag:   "event-" + event.ID,
+	}})
+}
+
+func (s *pushService) PushEventNotice(ctx context.Context, receiverIDs []string, event *model.Event, nType model.NotificationType, now time.Time) {
+	body := "취소됐습니다"
+	if nType == model.NotificationTypeEventChanged {
+		body = formatEventTime(event.StartAt, event.EndAt, now)
+		if event.Place != "" {
+			body += " · " + event.Place
+		}
+		body += " (변경됨)"
+	}
+	s.enqueue(ctx, pushJob{receiverIDs: receiverIDs, nType: nType, message: PushMessage{
+		Title: event.Title,
+		Body:  body,
+		URL:   "/?date=" + event.StartAt.In(kst).Format(time.DateOnly),
+		Tag:   "notice-" + event.ID, // 바뀐 뒤 취소되면 마지막 소식만 남긴다
 	}})
 }
 
@@ -130,14 +151,14 @@ func (s *pushService) enqueue(ctx context.Context, job pushJob) {
 	case s.jobs <- job:
 	default:
 		// 알림 목록에는 이미 남았으므로 요청을 막는 대신 푸시만 버린다.
-		slog.ErrorContext(ctx, "push queue is full, dropped", "receiver_id", job.receiverID, "type", job.nType)
+		slog.ErrorContext(ctx, "push queue is full, dropped", "receivers", len(job.receiverIDs), "type", job.nType)
 	}
 }
 
-func (s *pushService) deliver(ctx context.Context, job pushJob) {
-	log := slog.With("receiver_id", job.receiverID, "type", job.nType)
+func (s *pushService) deliver(ctx context.Context, receiverID string, job pushJob) {
+	log := slog.With("receiver_id", receiverID, "type", job.nType)
 
-	subs, err := s.pushRepo.FindByUserID(ctx, job.receiverID)
+	subs, err := s.pushRepo.FindByUserID(ctx, receiverID)
 	if err != nil {
 		log.ErrorContext(ctx, "push failed: subscriptions", "error", err)
 		return
@@ -145,7 +166,7 @@ func (s *pushService) deliver(ctx context.Context, job pushJob) {
 	if len(subs) == 0 {
 		return
 	}
-	receiver, err := s.userRepo.FindByUserId(ctx, job.receiverID)
+	receiver, err := s.userRepo.FindByUserId(ctx, receiverID)
 	if err != nil {
 		log.ErrorContext(ctx, "push failed: receiver", "error", err)
 		return
@@ -187,9 +208,9 @@ func (s *pushService) deliver(ctx context.Context, job pushJob) {
 
 func wantsPush(u *model.User, nType model.NotificationType) bool {
 	switch nType {
-	case model.NotificationTypeEventReminder:
+	case model.NotificationTypeEventReminder, model.NotificationTypeEventChanged, model.NotificationTypeEventCanceled:
 		return u.PushReminder
-	case model.NotificationTypeReaction, model.NotificationTypeComment:
+	case model.NotificationTypeReaction, model.NotificationTypeEventGoing, model.NotificationTypeComment:
 		return u.PushReaction
 	default:
 		return u.PushOrbit
@@ -211,6 +232,8 @@ func actorMessage(actor *model.User, nType model.NotificationType, eventID strin
 		m.Body = "나를 Orbit했습니다"
 	case model.NotificationTypeReaction:
 		m.Body, m.URL = "내 일정에 반응했습니다", "/events/"+eventID
+	case model.NotificationTypeEventGoing:
+		m.Body, m.URL = "내 일정에 간다고 했습니다", "/events/"+eventID
 	}
 	return m
 }

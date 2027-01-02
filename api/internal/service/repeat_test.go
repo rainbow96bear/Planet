@@ -70,7 +70,7 @@ func TestOccurrences(t *testing.T) {
 func TestRepeatingEvents(t *testing.T) {
 	db := testdb.New(t)
 	events, notifications := repository.NewEventRepository(db), repository.NewNotificationRepository(db)
-	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), notifications)
+	svc := NewEventService(db, events, repository.NewFeedRepository(db), repository.NewReactionRepository(db), notifications, &fakePusher{})
 	me, other := newTestUser(t, db, "me"), newTestUser(t, db, "other")
 
 	// 알림 시각이 지나지 않도록 항상 앞으로의 날짜를 쓴다.

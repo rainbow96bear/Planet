@@ -14,7 +14,7 @@ import (
 
 func TestEventDetailAndCopy(t *testing.T) {
 	db := testdb.New(t)
-	svc := NewEventService(db, repository.NewEventRepository(db), repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db))
+	svc := NewEventService(db, repository.NewEventRepository(db), repository.NewFeedRepository(db), repository.NewReactionRepository(db), repository.NewNotificationRepository(db), &fakePusher{})
 	owner, friend, stranger := newTestUser(t, db, "owner"), newTestUser(t, db, "friend"), newTestUser(t, db, "stranger")
 	if err := db.Create(&model.Orbit{OrbiterID: friend.ID, OrbitedID: owner.ID, Status: model.OrbitStatusAccepted}).Error; err != nil {
 		t.Fatal(err)

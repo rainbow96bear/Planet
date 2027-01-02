@@ -66,6 +66,7 @@ type plan struct {
 	start                     string         // 비어 있으면 하루 종일
 	hours                     float64
 	likes, cheers             []string
+	going                     []string // 간다고 한 사람. 그 사람의 달력에도 들어간다
 }
 
 const (
@@ -78,14 +79,14 @@ const (
 var monthly = []plan{
 	{owner: haru, title: "치과", visibility: private, day: 6, start: "15:00", hours: 1},
 	{owner: haru, title: "저녁 약속", place: "판교역 1번 출구", visibility: orbiter, day: 14, start: "19:00", hours: 2, likes: []string{minji}},
-	{owner: haru, title: "독서 모임", place: "성남시청소년재단", description: "이번 달 책을 읽고 이야기합니다.", visibility: public, day: 21, start: "14:00", hours: 2, likes: []string{junho}, cheers: []string{minji}},
+	{owner: haru, title: "독서 모임", going: []string{minji}, place: "성남시청소년재단", description: "이번 달 책을 읽고 이야기합니다.", visibility: public, day: 21, start: "14:00", hours: 2, likes: []string{junho}, cheers: []string{minji}},
 	{owner: haru, title: "휴가", visibility: orbiter, day: 24},
 	{owner: haru, title: "아침 운동", visibility: private, weekly: []time.Weekday{time.Monday, time.Wednesday}, start: "07:00", hours: 1},
 
 	{owner: star, title: "앨범 녹음", visibility: private, day: 8, start: "13:00", hours: 5},
-	{owner: star, title: "팬미팅", place: "올림픽홀", link: "https://example.com/fanmeeting", description: "번호표는 한 시간 전부터 나눠 드립니다.", visibility: public, day: 12, start: "14:00", hours: 3, likes: []string{haru, junho}},
+	{owner: star, title: "팬미팅", going: []string{minji}, place: "올림픽홀", link: "https://example.com/fanmeeting", description: "번호표는 한 시간 전부터 나눠 드립니다.", visibility: public, day: 12, start: "14:00", hours: 3, likes: []string{haru, junho}},
 	{owner: star, title: "연습실 공개", description: "Orbit한 분들께만 알려 드려요.", visibility: orbiter, day: 16, start: "15:00", hours: 2, cheers: []string{haru}},
-	{owner: star, title: "단독 콘서트", place: "잠실실내체육관", link: "https://example.com/concert", visibility: public, day: 20, start: "18:00", hours: 3, likes: []string{haru, minji}, cheers: []string{junho}},
+	{owner: star, title: "단독 콘서트", going: []string{haru, junho}, place: "잠실실내체육관", link: "https://example.com/concert", visibility: public, day: 20, start: "18:00", hours: 3, likes: []string{haru, minji}, cheers: []string{junho}},
 	{owner: star, title: "라디오 생방송", visibility: public, weekly: []time.Weekday{time.Friday}, start: "20:00", hours: 2},
 
 	{owner: minji, title: "병원", visibility: private, day: 10, start: "11:00", hours: 1},

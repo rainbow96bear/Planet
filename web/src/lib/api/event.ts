@@ -26,6 +26,8 @@ export const deleteEvent = (id: string, scope: EventScope) =>
 export const setEventCompletion = (id: string, isCompleted: boolean) =>
 	request(`/events/${id}/completion`, { method: 'PUT', json: { is_completed: isCompleted } });
 
-// 다른 사람의 일정을 '나만 보기'로 내 일정에 추가한다.
-export const copyEvent = (id: string, remindBefore: number | null) =>
-	request(`/events/${id}/copy`, { method: 'POST', json: { remind_before: remindBefore } });
+// 다른 사람의 일정을 내 일정에 추가하고, 간다고 표시할지 정한다. 이미 추가했으면 참여 표시만 바뀐다.
+export const copyEvent = (id: string, going: boolean, remindBefore: number | null) =>
+	request(`/events/${id}/copy`, { method: 'POST', json: { going, remind_before: remindBefore } });
+
+export const removeCopy = (id: string) => request(`/events/${id}/copy`, { method: 'DELETE' });
